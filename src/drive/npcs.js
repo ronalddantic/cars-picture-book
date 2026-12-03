@@ -8,8 +8,9 @@
 //    at once, so every few seconds one who is far from the player drives home and somebody new turns up.
 import * as THREE from 'three';
 import { CARS, FOLK, MORE, makeCar } from './cars.js';
-import { TRACK, label } from './world.js';
+import { TRACK, BUTTE, DRIVEIN, TOKYO, PODIUM, PIT, label, rampHeight } from './world.js';
 
+export const RACE_LAPS = 3; // how long a race is (see gridUp / endRace below)
 export const ARENA = { x: 270, z: 200, r: 46 }; // Thunder Hollow, Miss Fritter's mud ring
 
 // id, x, z, heading (0 = facing +z / south), collider radius, what they say
@@ -146,12 +147,13 @@ export function buildNpcs(scene, world) {
     if (!g) { g = makeCar(spec); scene.add(g); built.set(spec.id, g); }
     g.visible = true;
     out.add(spec.id);
-    Object.assign(n, { id: spec.id, name: spec.name, spec, g, line: hi(spec), near: true, hop: 0 });
+    Object.assign(n, { id: spec.id, name: spec.name, spec, g, line: hi(spec), near: true, hop: 0, greeted: false });
   }
   const guest = (o, pool) => {
     const n = { guest: true, pool, active: true, v: 0, hop: 0, phase: guests.length * 1.3, collider: { x: o.x, z: o.z, r: 2.2 }, ...o };
     recast(n);
-    if (n.g) { guests.push(n); npcs.push(n); }
+    if (n.g) { guests.push(n); npcs.push(n); return n; }
+    return null;
   };
   const driver = (route, speed, at, pool) => {
     const s = (at % 1) * route.len;
@@ -165,6 +167,35 @@ export function buildNpcs(scene, world) {
   (few ? [0.6] : [0.45, 0.75]).forEach((k) => driver(DRIVERS[6][1], DRIVERS[6][2], k, MORE));
   const beachRoad = patrol(0, 34, 0, 215, 3.6);
   (few ? [0, 0.5] : [0, 0.25, 0.5, 0.75]).forEach((k) => driver(beachRoad, 14, k, MORE));
+  // Three racers stand on the winners' podium at the speedway
+  const podium = PODIUM.steps.map(([dx, lift]) => guest({ kind: 'park', x: PODIUM.x + dx, z: PODIUM.z, h: 0, h0: 0, lift }, racers));
+  // Pit crew: two little forklifts wait at every pit box, in their team's colour
+  const guido = FOLK.find((c) => c.id === 'guido');
+  const crew = [];
+  PIT.xs.forEach((x, i) => [-3.2, 3.2].forEach((dx, k) => {
+    const g = makeCar({ ...guido, color: PIT.colors[i] });
+    g.scale.setScalar(0.9);
+    scene.add(g);
+    crew.push({ g, box: i, side: k ? 1 : -1, hx: x + dx, hz: PIT.z - 5.4, phase: i * 1.3 + k * 2.1, job: null });
+  }));
+  // Thunder Hollow: a crowd going round and round in the mud, two rings in opposite ways
+  const ring = (cx, cz, r, back) => loop(Array.from({ length: 18 }, (_, i) => {
+    const a = ((back ? -i : i) / 18) * Math.PI * 2;
+    return [cx + Math.sin(a) * r, cz + Math.cos(a) * r];
+  }));
+  const mudIn = ring(ARENA.x, ARENA.z, 30);
+  const mudOut = ring(ARENA.x, ARENA.z, 40, true);
+  (few ? [0.1, 0.6] : [0.1, 0.43, 0.76]).forEach((k) => driver(mudIn, 15, k, MORE));
+  (few ? [0.3] : [0, 0.25, 0.5, 0.75]).forEach((k) => driver(mudOut, 19, k, MORE));
+  // Willy's Butte: racers practise on the dirt
+  const dirt = ring(BUTTE.x, BUTTE.z, (BUTTE.in + BUTTE.out) / 2);
+  (few ? [0.5] : [0.2, 0.7]).forEach((k) => driver(dirt, 20, k, racers));
+  // Tokyo: the World Grand Prix racers lap the block
+  const block = loop([[TOKYO.x - 45, TOKYO.z - 32], [TOKYO.x + 45, TOKYO.z - 32], [TOKYO.x + 45, TOKYO.z + 32], [TOKYO.x - 45, TOKYO.z + 32]]);
+  const worldRacers = MORE.filter((c) => c.group === 'wgp');
+  (few ? [0, 0.5] : [0, 0.25, 0.5, 0.75]).forEach((k) => driver(block, 17, k, worldRacers));
+  // Drive-in movies: two rows of cars watching the screen
+  for (const dz of [0, 17]) for (const dx of (few ? [-15, 15] : [-30, -15, 0, 15, 30])) guest({ kind: 'park', x: DRIVEIN.x + dx, z: DRIVEIN.z + dz, h: Math.PI, h0: Math.PI }, MORE);
   // Parked visitors, in whichever spots are clear
   const clear = ([x, z]) => [...world.colliders, ...npcs.map((n) => n.collider)].every((c) => Math.hypot(c.x - x, c.z - z) > c.r + 4);
   SPOTS.filter(clear).sort((a, b) => Math.sin(a[0] * 7 + a[1]) - Math.sin(b[0] * 7 + b[1])).slice(0, few ? 7 : 16)
@@ -197,7 +228,7 @@ export function buildNpcs(scene, world) {
   const greet = (n) => {
     n.hop = HOP;
     n.near = true;
-    cooldown = 2.5;
+    cooldown = 6;
     return n;
   };
   const nearest = (player, range, kinds) => {
@@ -209,9 +240,24 @@ export function buildNpcs(scene, world) {
     return best?.n || null;
   };
 
+  // ---------- Racing ----------
+  // A race lines every racer up behind the start line, holds them for the countdown, then lets them go.
+  // While it is on, each racer keeps changing speed a little, so the order is different every time.
+  let race = null; // { order: [specs, as they finish] }
+  const raceCars = () => npcs.filter((n) => n.active && n.route?.race);
+  const laps = (n) => (n.s - n.s0) / n.route.len;
+
   function drive(n, dt, player) {
     // Slow down politely if the player is right in front
     let want = n.speed;
+    if (race && n.route.race) {
+      want = n.hold ? 0 : n.raceSpeed;
+      for (const m of npcs) { // no driving through the car ahead in the same lane
+        if (m === n || !m.active || m.route !== n.route) continue;
+        const gap = (((m.s - n.s) % n.route.len) + n.route.len) % n.route.len;
+        if (gap > 0 && gap < 7.5) want = Math.min(want, m.v);
+      }
+    }
     if (player) {
       const dx = player.x - n.x;
       const dz = player.z - n.z;
@@ -301,24 +347,57 @@ export function buildNpcs(scene, world) {
     update(t, dt, player) {
       cooldown -= dt;
       const events = [];
+      // Pit crew: wait by their box, or zip around the car they are working on
+      for (const c of crew) {
+        let x = c.hx;
+        let z = c.hz;
+        let h = Math.sin(t * 0.8 + c.phase) * 0.3;
+        if (c.job) {
+          const j = c.job;
+          j.t += dt;
+          const k = Math.max(0, Math.min(1, j.t / 0.4, (j.T - j.t) / 0.4)); // dash in, work, dash home
+          const along = Math.sin(j.t * 5 + c.phase) * 1.5; // from the front wheel to the back wheel and back
+          const wx = j.x + Math.cos(j.h) * c.side * 2.5 + Math.sin(j.h) * along;
+          const wz = j.z - Math.sin(j.h) * c.side * 2.5 + Math.cos(j.h) * along;
+          x += (wx - x) * k;
+          z += (wz - z) * k;
+          h = Math.atan2(j.x - x, j.z - z);
+          if (j.t >= j.T) c.job = null;
+        }
+        c.g.position.set(x, 0.03 + Math.abs(Math.sin(t * (c.job ? 14 : 2) + c.phase)) * (c.job ? 0.12 : 0.04), z);
+        c.g.rotation.y = h;
+      }
       // Guests take turns: someone far from the player swaps with somebody new
       swapIn -= dt;
       if (swapIn <= 0 && guests.length) {
         swapIn = 5;
         const n = guests[Math.floor(Math.random() * guests.length)];
-        if (!player || Math.hypot(n.x - player.x, n.z - player.z) > 150) recast(n);
+        const busy = n.fixed || (race && n.route?.race); // podium winners and racers in a race stay put
+        if (!busy && (!player || Math.hypot(n.x - player.x, n.z - player.z) > 150)) recast(n);
       }
       for (const n of npcs) {
         if (!n.active) continue;
+        if (race && n.route?.race) {
+          if ((n.mood = (n.mood || 0) - dt) <= 0) { n.mood = 3 + Math.random() * 3; n.raceSpeed = 28 + Math.random() * 5.5; }
+          if (!n.done && laps(n) >= RACE_LAPS) { n.done = true; race.order.push(n.spec); }
+        }
         if (n.kind === 'drive') drive(n, dt, player);
         if (n.kind === 'chase') chase(n, dt, player, events);
 
         n.hop = Math.max(0, n.hop - dt);
         const up = n.hop ? Math.sin((1 - n.hop / HOP) * Math.PI) : 0;
         const still = n.kind === 'park' || (n.kind === 'chase' && n.mode === 'idle');
-        n.g.position.set(n.x, Math.sin(t * 2 + n.phase) * 0.035 + 0.035 + up * 0.9, n.z);
+        // Drivers who meet a jump ramp ride up it and fly off the end, like the player does
+        let air = 0;
+        if (n.kind === 'drive') {
+          const ground = rampHeight(n.x, n.z);
+          if (ground >= (n.y || 0)) { n.vy = ground > (n.y || 0) ? Math.min(14, (ground - (n.y || 0)) / Math.max(dt, 0.001)) : 0; n.y = ground; }
+          else { n.vy = (n.vy || 0) - 30 * dt; n.y = Math.max(ground, n.y + n.vy * dt); }
+          air = n.y;
+        } else air = n.lift || 0; // standing on something (the podium)
+        n.g.position.set(n.x, Math.sin(t * 2 + n.phase) * 0.035 + 0.035 + up * 0.9 + air, n.z);
         n.g.rotation.y = n.h + (still ? Math.sin(t * 0.6 + n.phase) * 0.12 : 0);
-        n.g.rotation.x = -up * 0.12;
+        n.g.rotation.x = -up * 0.12 - Math.max(-0.3, Math.min(0.3, (n.vy || 0) * 0.03)) * (air > 0.05 ? 1 : 0);
         for (const w of n.g.userData.wheels) w.rotation.x += (n.v * dt) / 0.5;
         if (n.g.userData.reel) n.g.userData.reel.rotation.x += dt * (n.mode === 'idle' ? 0.6 : 9);
         n.collider.x = n.x;
@@ -327,9 +406,49 @@ export function buildNpcs(scene, world) {
         if (!player || n.kind === 'chase') continue;
         const d = Math.hypot(n.x - player.x, n.z - player.z);
         if (d > FAR) n.near = false;
-        else if (d < NEAR && !n.near && cooldown <= 0 && !events.length) events.push({ kind: 'hello', n: greet(n) });
+        else if (d < NEAR && !n.near && cooldown <= 0 && !events.length && !(n.guest && n.greeted)) { n.greeted = true; events.push({ kind: 'hello', n: greet(n) }); } // a guest says hello by itself only once
       }
       return events;
+    },
+    // The crew of pit box i gets to work on a car stopped at { x, z, h } for T seconds.
+    pitStop(i, car, T) {
+      for (const c of crew) if (c.box === i) c.job = { ...car, t: 0, T };
+    },
+    // Line every racer up on the grid, a few rows behind the start line, and hold them there.
+    gridUp() {
+      race = { order: [] };
+      const rows = new Map();
+      for (const n of raceCars()) {
+        const row = rows.get(n.route) || 0;
+        rows.set(n.route, row + 1);
+        const line = n.route.len - TRACK.L; // where the start line is along this lane
+        Object.assign(n, { s: line - 7 - row * 9, s0: line, v: 0, hold: true, done: false, mood: 0, greeted: true });
+        const p = n.route.at(n.s);
+        Object.assign(n, { x: p.x, z: p.z, h: p.h });
+      }
+    },
+    go() { for (const n of raceCars()) n.hold = false; },
+    // The race is over. With the player's car: says where they came and puts the first three on the podium.
+    endRace(playerSpec) {
+      if (!race) return null;
+      let result = null;
+      if (playerSpec) {
+        const rest = raceCars().filter((n) => !n.done).sort((a, b) => laps(b) - laps(a)).map((n) => n.spec);
+        const all = [...race.order, playerSpec, ...rest];
+        result = { place: race.order.length + 1, of: all.length };
+        all.slice(0, 3).forEach((spec, i) => {
+          const n = podium[i];
+          if (!n) return;
+          if (n.fixed) scene.remove(n.g);
+          else { n.g.visible = false; out.delete(n.id); }
+          const g = makeCar(spec); // a copy, so the real one can keep driving
+          scene.add(g);
+          Object.assign(n, { id: spec.id + '*', name: spec.name, spec, g, fixed: true, near: true, line: `I am ${spec.name}. I came ${['first', 'second', 'third'][i]}!` });
+        });
+      }
+      for (const n of npcs) n.hold = false;
+      race = null;
+      return result;
     },
     // Honking makes the closest friend nearby hop and say hello again.
     honk(player) {

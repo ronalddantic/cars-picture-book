@@ -22,6 +22,7 @@ const FEMALE = /Samantha|Ava|Allison|Zoe|Nicky|Joelle|Karen|Serena|Moira|Tessa|S
 const MALE = /Daniel|Alex\b|Aaron|Tom\b|Evan|Nathan|Oliver|Arthur|Gordon|Rishi|Male|Guy\b|Ryan|David|Mark\b|George|Christopher|Eric\b|Brian|Andrew|Liam|William|Thomas/i;
 const voices = { f: null, m: null };
 let who = NARRATOR;
+const said = new Map(); // what has been said, and when (see speakOnce)
 function pickVoice() {
   const score = (v) => {
     let n = 0;
@@ -126,6 +127,14 @@ export const sfx = {
   moo() {
     tone({ type: 'sawtooth', from: 190, to: 120, dur: 0.9, vol: 0.14 });
     tone({ type: 'sine', from: 95, to: 62, dur: 0.9, vol: 0.2 });
+  },
+  // Like speak, but stays quiet if this same thing (key) was already said in the last `gap` seconds.
+  // With no gap it is said only once. Stops the same lines being repeated over and over.
+  speakOnce(key, text, as, gap = Infinity) {
+    const now = performance.now() / 1000;
+    if (said.has(key) && now - said.get(key) < gap) return;
+    said.set(key, now);
+    this.speak(text, as);
   },
   // Whose voice reads things out: the character being played.
   setCharacter(id) { who = VOICES[id] || NARRATOR; },

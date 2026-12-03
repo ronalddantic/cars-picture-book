@@ -453,3 +453,11 @@ html.tiny.tall #pick-tabs span { display: none; }
 
 /* Cars that drive past in the background of a page */
 .passers { pointer-events: none; }
+
+/* ---------- Phones on their side: small speech bubbles and banner, so the page stays in view ---------- */
+html.short #card { width: min(340px, calc(46 * var(--vw))); gap: 8px; padding: 6px 12px; border-width: 3px; border-radius: 16px; }
+html.short #card::after { width: 16px; height: 16px; margin-left: -8px; bottom: -11px; border-width: 3px; }
+html.short #card.below::after { bottom: auto; top: -11px; }
+html.short #card-emoji { font-size: 24px; }
+html.short #card-text { font-size: 13.5px; line-height: 1.2; }
+html.short #banner { font-size: 18px; padding: 3px 16px; border-width: 3px; outline-width: 3px; border-radius: 12px; }

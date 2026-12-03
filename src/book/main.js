@@ -192,7 +192,8 @@ function announce(speech) {
   $('banner').classList.add('show');
   clearTimeout(bannerTimer);
   bannerTimer = setTimeout(() => $('banner').classList.remove('show'), 3200);
-  setTimeout(() => sfx.speak(speech || sc.say), 300);
+  // The welcome is always read out; after that each page is read only once every few minutes
+  setTimeout(() => (speech ? sfx.speak(speech) : sfx.speakOnce('page-' + state.page, sc.say, undefined, 240)), 300);
 }
 // A speech bubble that points at the thing that was tapped.
 function showCard(emoji, txt, anchor) {
@@ -268,7 +269,7 @@ function follow(dt) {
       $('banner').classList.add('show');
       clearTimeout(bannerTimer);
       bannerTimer = setTimeout(() => $('banner').classList.remove('show'), 2200);
-      sfx.speak('Tag! Zoom away!');
+      sfx.speakOnce('tag', 'Tag! Zoom away!', undefined, 45);
     }
   });
 }

@@ -136,3 +136,25 @@ body.night #menu { background: linear-gradient(rgba(5, 10, 35, .1), rgba(5, 10, 
 #pick-tabs button.on { background: #ffd21f; transform: translateY(3px); box-shadow: 0 1px 0 rgba(0, 0, 0, .25); }
 #pick-tabs b { font-size: 1.2em; }
 @media (max-height: 480px) { #pick-tabs button { font-size: 13px; padding: 1px 12px; border-width: 3px; } #menu p { display: none; } }
+
+/* ---------- Phones on their side: keep banners and fact cards small so the road stays in view ---------- */
+html.short #top { padding: 6px; gap: 6px; }
+html.short #places { gap: 5px; }
+html.short #places button, html.short #right button, html.short #stars, html.short #laps, html.short #to-book { font-size: 14px; padding: 4px 7px; border-width: 2px; border-radius: 12px; }
+html.short #banner { top: 58px; font-size: 22px; text-shadow: 0 2px 0 #c0271d, 0 4px 10px rgba(0, 0, 0, .5); }
+html.short #card { top: 92px; bottom: auto; width: min(380px, 46vw); gap: 8px; padding: 6px 12px; border-width: 3px; border-radius: 16px; box-shadow: 0 5px 14px rgba(0, 0, 0, .3); }
+html.short #card-emoji { font-size: 26px; }
+html.short #card-text { font-size: 14px; line-height: 1.2; }
+html.short .pad button { width: 68px; height: 68px; font-size: 26px; border-width: 4px; }
+html.short .pad button.go { width: 82px; height: 82px; font-size: 22px; }
+html.short .pad button.small { width: 58px; height: 58px; font-size: 13px; }
+html.short #honk { width: 58px; height: 58px; font-size: 24px; bottom: 112px; right: 30px; border-width: 4px; }
+html.short #daynight button { padding: 4px 9px; font-size: 13px; }
+
+/* ---------- Jump button and the race button ---------- */
+#jump { position: absolute; right: 112px; bottom: 22px; width: 76px; height: 76px; border-radius: 50%; border: 5px solid #fff; background: #4fb6ff; font-size: 32px; }
+#jump:active, #honk:active { transform: scale(.92); }
+@media (pointer: coarse) { #jump { bottom: 150px; right: 130px; } }
+html.short #jump { width: 58px; height: 58px; font-size: 24px; bottom: 112px; right: 100px; border-width: 4px; }
+#right #race { background: #3dbb55; color: #fff; }
+#right #race.on { background: #e0483e; }
