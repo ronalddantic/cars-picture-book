@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { CARS, makeCar } from './cars.js';
-import { buildWorld, PLACES, BOUNDS, TRACK, SAND_Z } from './world.js';
+import { buildWorld, PLACES, BOUNDS, TRACK, SAND_Z, rampHeight } from './world.js';
 import { buildNpcs } from './npcs.js';
+import { buildTower } from './tower.js';
 import { sfx } from '../audio.js';
 import { view, onLayout, lockLandscape } from '../book/view.js'; // phones always play sideways
 
@@ -23,6 +24,7 @@ resize();
 
 const world = buildWorld(scene);
 const npcs = buildNpcs(scene, world);
+const tower = buildTower(scene, world, TRACK.x + 22, TRACK.z);
 
 // ---------- Day / night ----------
 let night = localStorage.getItem('night') === '1';
@@ -48,9 +50,10 @@ const state = {
   car: null,
   spec: null,
   x: 0, z: 0, heading: 0, speed: 0,
+  y: 0, vy: 0, climb: 0, air: 0, pitch: 0, // jumping: height, up-speed, time in the air
   zone: null,
   starsFound: 0,
-  laps: 0,
+  laps: Number(localStorage.getItem('laps')) || 0, // remembered between visits
   passedBackStraight: false,
 };
 const input = { up: false, down: false, left: false, right: false };
@@ -88,6 +91,7 @@ function start(spec) {
   if (state.car) scene.remove(state.car);
   state.spec = spec;
   state.car = makeCar(spec);
+  state.car.rotation.order = 'YXZ'; // turn first, then tip the nose up or down
   state.car.add(headlights);
   scene.add(state.car);
   npcs.setPlayer(spec.id);
@@ -110,7 +114,9 @@ function teleport(place, silent = false) {
   state.z = place.spawn.z;
   state.heading = place.spawn.h;
   state.speed = 0;
+  state.y = state.vy = state.climb = state.air = state.pitch = 0;
   state.passedBackStraight = false;
+  updateTower();
   placeCar();
   snapCamera();
   if (!silent) state.zone = null; // re-announce the place
@@ -170,6 +176,34 @@ document.querySelectorAll('.pad button').forEach((b) => {
 $('honk').addEventListener('pointerdown', (e) => { e.preventDefault(); honk(); });
 addEventListener('contextmenu', (e) => e.preventDefault());
 
+// Lap counter in the top bar. It is remembered until the reset button is pressed.
+function setLaps(n) {
+  state.laps = n;
+  localStorage.setItem('laps', n);
+  const el = $('laps');
+  el.querySelector('b').textContent = n;
+  el.classList.remove('bump');
+  el.getBoundingClientRect();
+  el.classList.add('bump');
+  updateTower();
+}
+// Race order for the scoring tower: most laps first; the player wins ties.
+const hex = (n) => '#' + n.toString(16).padStart(6, '0');
+function updateTower() {
+  const rows = npcs.standings().map((r) => ({ label: r.spec.number || r.spec.name[0], color: hex(r.spec.color), laps: Math.floor(r.laps) }));
+  if (state.spec) rows.push({ label: state.spec.number || state.spec.name[0], color: hex(state.spec.color), laps: state.laps + 0.5, me: true });
+  tower.set(state.laps, rows.sort((a, b) => b.laps - a.laps));
+}
+$('lap-reset').onclick = () => {
+  npcs.resetLaps();
+  setLaps(0);
+  state.passedBackStraight = false;
+  sfx.pop();
+  showBanner('🏁 Laps reset!');
+};
+$('laps').querySelector('b').textContent = state.laps;
+updateTower();
+
 // A character says hello: name banner + their line, spoken.
 function hello(n) {
   if (!n) return;
@@ -201,13 +235,13 @@ const camTarget = new THREE.Vector3();
 const lookAt = new THREE.Vector3();
 
 function placeCar() {
-  state.car.position.set(state.x, 0, state.z);
+  state.car.position.set(state.x, state.y, state.z);
   state.car.rotation.y = state.heading;
 }
 function cameraGoal() {
   fwd.set(Math.sin(state.heading), 0, Math.cos(state.heading));
-  camTarget.set(state.x - fwd.x * 13, 6.5, state.z - fwd.z * 13);
-  lookAt.set(state.x + fwd.x * 5, 1.6, state.z + fwd.z * 5);
+  camTarget.set(state.x - fwd.x * 13, 6.5 + state.y * 0.5, state.z - fwd.z * 13);
+  lookAt.set(state.x + fwd.x * 5, 1.6 + state.y * 0.7, state.z + fwd.z * 5);
 }
 function snapCamera() {
   cameraGoal();
@@ -232,6 +266,7 @@ function drive(dt, t) {
 
   state.heading += steer * 2.1 * dt * THREE.MathUtils.clamp(state.speed / 9, -1, 1);
   const prevX = state.x;
+  const prevZ = state.z;
   state.x += Math.sin(state.heading) * state.speed * dt;
   state.z += Math.cos(state.heading) * state.speed * dt;
 
@@ -254,9 +289,47 @@ function drive(dt, t) {
     }
   }
 
+  // Ramps: drive up the arrows and fly off the top
+  let ground = rampHeight(state.x, state.z);
+  if (ground > state.y + 1) { // the tall end or the side of a ramp is a wall
+    state.x = prevX;
+    state.z = prevZ;
+    state.speed *= -0.3;
+    ground = rampHeight(state.x, state.z);
+  }
+  const sx = Math.sin(state.heading) * 0.4;
+  const sz = Math.cos(state.heading) * 0.4;
+  let nose = 0; // which way the nose should tip
+  if (state.air) {
+    state.air += dt;
+    state.vy -= 30 * dt;
+    state.y += state.vy * dt;
+    nose = -Math.atan2(state.vy, Math.max(Math.abs(state.speed), 10)) * Math.sign(state.speed || 1) * 0.7;
+    if (state.y <= ground) { // landed
+      state.y = ground;
+      if (state.air > 0.45) {
+        sfx.pop();
+        showBanner(state.air > 0.8 ? '🚀 Huge jump!' : '🚀 Jump!');
+        if (state.air > 0.8) sfx.speak('Wow! What a jump!');
+      }
+      state.air = 0;
+      state.vy = 0;
+    }
+  } else if (ground < state.y - 0.2) { // drove off the top
+    state.air = dt;
+    state.vy = Math.max(0, state.climb);
+    if (state.vy > 5) sfx.vroom();
+  } else {
+    state.climb = (ground - state.y) / Math.max(dt, 0.001);
+    state.y = ground;
+    if (ground > 0) nose = -Math.atan((rampHeight(state.x + sx, state.z + sz) - rampHeight(state.x - sx, state.z - sz)) / 0.8);
+  }
+  state.pitch += (nose - state.pitch) * Math.min(1, dt * 10);
+
   placeCar();
+  state.car.rotation.x = state.pitch;
   state.car.rotation.z = -steer * state.speed * 0.0022;
-  state.car.position.y = onSand ? Math.sin(t * 18) * 0.03 * Math.abs(state.speed) / 24 : 0;
+  state.car.position.y = state.y + (onSand && !state.air ? Math.sin(t * 18) * 0.03 * Math.abs(state.speed) / 24 : 0);
   for (const w of state.car.userData.wheels) w.rotation.x += (state.speed * dt) / 0.5;
   sfx.engine(Math.abs(state.speed) / MAX_SPEED);
 
@@ -281,7 +354,7 @@ function drive(dt, t) {
     if (dzT < 0) state.passedBackStraight = true;
     else if (state.passedBackStraight) {
       state.passedBackStraight = false;
-      state.laps++;
+      setLaps(state.laps + 1);
       sfx.chime();
       showBanner(`🏁 Lap ${state.laps}!`);
       sfx.speak(`Lap ${state.laps}!`);
@@ -310,6 +383,7 @@ renderer.setAnimationLoop(() => {
   const t = clock.elapsedTime;
   world.update(t, dt);
   const events = npcs.update(t, dt, state.mode === 'drive' ? state : null);
+  if (Math.floor(t * 2) !== Math.floor((t - dt) * 2)) updateTower(); // refresh the race order twice a second
   if (state.mode === 'drive') {
     drive(dt, t);
     for (const e of events) {

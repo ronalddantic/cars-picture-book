@@ -14,6 +14,28 @@ export const PLACES = [
   { id: 'farm', name: 'Tractor Farm', emoji: '🚜', x: -290, z: 0, r: 115, spawn: { x: -200, z: 0, h: -Math.PI / 2 }, say: 'Welcome to the tractor farm! Sneak up and honk to tip the tractors.' },
 ];
 
+// Jump ramps. Add more here: x, z = middle of the low edge; h = the way the ramp points (0 = south, PI/2 = east).
+export const RAMP = { w: 8, len: 10, top: 2.8 };
+export const RAMPS = [
+  { x: 5, z: 120, h: 0 }, // on the road down to the beach
+  { x: -150, z: -45, h: Math.PI / 2 }, // desert, west of town
+  { x: 240, z: -18, h: -Math.PI / 2 }, // speedway infield
+  { x: 262, z: 212, h: Math.PI / 2 }, // Thunder Hollow
+  { x: -20, z: 250, h: Math.PI / 2 }, // Fireball Beach
+  { x: -262, z: 0, h: -Math.PI / 2 }, // tractor farm
+];
+// How high the ground is at a spot (0 everywhere except on a ramp).
+export function rampHeight(x, z) {
+  for (const r of RAMPS) {
+    const dx = x - r.x;
+    const dz = z - r.z;
+    const along = dx * Math.sin(r.h) + dz * Math.cos(r.h);
+    const side = dx * Math.cos(r.h) - dz * Math.sin(r.h);
+    if (along >= 0 && along <= RAMP.len && Math.abs(side) <= RAMP.w / 2) return (RAMP.top * along) / RAMP.len;
+  }
+  return 0;
+}
+
 // Learning stars. Add more here: { x, z, emoji, text }.
 const FACTS = [
   { x: -45, z: 0, emoji: '🚦', text: 'Red means stop. Yellow means slow down. Green means go!' },
@@ -158,11 +180,19 @@ export function buildWorld(scene) {
 
   // Luigi's tires + leaning tower of tires
   building(14, 6, 10, 0xf2e6c4, 8, -26);
-  put(label("Luigi's Tires", '#2e8b3d'), 8, 9, -26);
+  put(label('Guido and Luigi', '#2e8b3d'), 8, 9, -26);
   const tireGeo = new THREE.TorusGeometry(1.5, 0.65, 8, 16);
   tireGeo.rotateX(Math.PI / 2);
   for (let i = 0; i < 9; i++) put(new THREE.Mesh(tireGeo, mat(0x1c1c20)), 20 + i * 0.22, 0.7 + i * 1.25, -22);
   colliders.push({ x: 20.5, z: -22, r: 2.6 });
+
+  // Doc Hudson's home (Doc waits out front, ready to race)
+  building(16, 6.5, 11, 0xeef2f7, -112, 34);
+  const docRoof = put(new THREE.Mesh(new THREE.ConeGeometry(12.5, 4, 4), mat(0x1f3a7a)), -112, 8.5, 34);
+  docRoof.rotation.y = Math.PI / 4;
+  docRoof.scale.z = 0.75;
+  box(7, 4.6, 0.3, 0x8a8296, -112, 28.4, 2.3); // garage door
+  put(label("Doc Hudson's Home", '#1f3a7a', '#ffd21f', 18), -112, 12.5, 34);
 
   // Ramone's
   building(14, 6, 10, 0x8a4fd1, 46, -26);
@@ -354,6 +384,34 @@ export function buildWorld(scene) {
     const d = 520 + rand() * 160;
     mesa(Math.cos(a) * d, Math.sin(a) * d, 40 + rand() * 40, 50 + rand() * 70);
   }
+  // ---------- Jump ramps ----------
+  const wedge = new THREE.Shape();
+  wedge.moveTo(0, 0); wedge.lineTo(RAMP.len, 0); wedge.lineTo(RAMP.len, RAMP.top); wedge.closePath();
+  const rampGeo = new THREE.ExtrudeGeometry(wedge, { depth: RAMP.w, bevelEnabled: false });
+  rampGeo.translate(0, 0, -RAMP.w / 2);
+  const arrows = canvasTex(128, 256, (c, w, h) => { // yellow deck with arrows pointing up the ramp
+    c.fillStyle = '#ffd21f';
+    c.fillRect(0, 0, w, h);
+    c.strokeStyle = '#23252f';
+    c.lineWidth = 16;
+    c.lineJoin = 'miter';
+    for (let y = 70; y < h + 40; y += 64) { c.beginPath(); c.moveTo(22, y); c.lineTo(w / 2, y - 44); c.lineTo(w - 22, y); c.stroke(); }
+  });
+  const slope = Math.atan2(RAMP.top, RAMP.len);
+  const deckGeo = new THREE.PlaneGeometry(RAMP.w - 0.6, Math.hypot(RAMP.len, RAMP.top) - 0.4);
+  const deckTurn = new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, 1), new THREE.Vector3(Math.cos(slope), Math.sin(slope), 0), new THREE.Vector3(-Math.sin(slope), Math.cos(slope), 0));
+  for (const r of RAMPS) {
+    const g = new THREE.Group();
+    g.add(new THREE.Mesh(rampGeo, [mat(0xe0342b), mat(0xf5f0e6)]));
+    const deck = new THREE.Mesh(deckGeo, new THREE.MeshStandardMaterial({ map: arrows, roughness: 0.8 }));
+    deck.quaternion.setFromRotationMatrix(deckTurn);
+    deck.position.set(RAMP.len / 2 - Math.sin(slope) * 0.04, RAMP.top / 2 + Math.cos(slope) * 0.04, 0);
+    g.add(deck);
+    g.rotation.y = r.h - Math.PI / 2;
+    put(g, r.x, 0, r.z);
+  }
+  const nearRamp = (x, z) => RAMPS.some((r) => Math.hypot(x - r.x - Math.sin(r.h) * 25, z - r.z - Math.cos(r.h) * 25) < 34); // keep the runway and landing clear
+
   const cactusMat = mat(0x3f8f4a);
   for (let i = 0; i < 70; i++) {
     const x = BOUNDS.minX + rand() * 800;
@@ -362,7 +420,7 @@ export function buildWorld(scene) {
     const inTown = Math.abs(x) < 85 && Math.abs(z) < 45;
     const inTrack = Math.abs(x - T.x) < T.L + T.outer + 6 && Math.abs(z) < T.outer + 32;
     const inFarm = x < -185 && Math.abs(z) < 105;
-    if (onRoad || inTown || inTrack || inFarm || Math.hypot(x - 270, z - 200) < 58 || colliders.some((c) => Math.hypot(c.x - x, c.z - z) < c.r + 3)) continue;
+    if (nearRamp(x, z) || onRoad || inTown || inTrack || inFarm || Math.hypot(x - 270, z - 200) < 58 || colliders.some((c) => Math.hypot(c.x - x, c.z - z) < c.r + 3)) continue;
     const h = 3 + rand() * 3;
     put(new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.55, h, 8), cactusMat), x, h / 2, z);
     put(new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, h * 0.45, 6), cactusMat), x + 0.9, h * 0.6, z);

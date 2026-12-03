@@ -45,7 +45,7 @@ function lap(r) {
   const pts = [];
   for (let i = 0; i <= 10; i++) { const a = (i / 10) * Math.PI; pts.push([TRACK.x + TRACK.L + r * Math.sin(a), r * Math.cos(a)]); }
   for (let i = 0; i <= 10; i++) { const a = (i / 10) * Math.PI; pts.push([TRACK.x - TRACK.L - r * Math.sin(a), -r * Math.cos(a)]); }
-  return loop(pts);
+  return Object.assign(loop(pts), { race: true }); // counts on the scoring tower
 }
 // Out along one lane and back along the other.
 const patrol = (x1, z1, x2, z2, lane) => (x1 === x2
@@ -100,7 +100,7 @@ export function buildNpcs(scene, world) {
     const g = makeCar(spec);
     g.scale.setScalar(scale);
     scene.add(g);
-    return { id, name: spec.name, g, hop: 0, near: false, active: true, v: 0 };
+    return { id, name: spec.name, spec, g, hop: 0, near: false, active: true, v: 0 };
   };
   const npcs = [];
 
@@ -109,7 +109,7 @@ export function buildNpcs(scene, world) {
   });
   DRIVERS.forEach(([id, route, speed, at, r, line], i) => {
     const p = route.at(at * route.len);
-    npcs.push({ ...make(id), kind: 'drive', line, route, speed, s: at * route.len, x: p.x, z: p.z, h: p.h, phase: i, collider: { x: p.x, z: p.z, r } });
+    npcs.push({ ...make(id), kind: 'drive', line, route, speed, s: at * route.len, s0: at * route.len, x: p.x, z: p.z, h: p.h, phase: i, collider: { x: p.x, z: p.z, r } });
   });
   CHASERS.forEach((c, i) => {
     const [x, z, h] = c.home;
@@ -270,6 +270,13 @@ export function buildNpcs(scene, world) {
     honk(player) {
       const n = nearest(player, 16, ['park', 'drive']);
       return n ? greet(n) : null;
+    },
+    // Laps each racer on the speedway has done since the last reset (for the scoring tower).
+    standings() {
+      return npcs.filter((n) => n.active && n.route?.race).map((n) => ({ spec: n.spec, laps: (n.s - n.s0) / n.route.len }));
+    },
+    resetLaps() {
+      for (const n of npcs) if (n.route) n.s0 = n.s;
     },
     // Wake a chaser from anywhere in its zone (tipping tractors wakes Frank).
     alarm(id) {

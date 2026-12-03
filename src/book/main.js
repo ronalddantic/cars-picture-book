@@ -1,5 +1,5 @@
 import { CARS, carSVG, byId } from './cars2d.js';
-import { SCENES, FACTS } from './scenes.js';
+import { SCENES, FACTS, JUMP, jumpHeight } from './scenes.js';
 import { paletteCSS } from './svg.js';
 import { view, toApp, appRect, onLayout, lockLandscape } from './view.js';
 import { sfx } from '../audio.js';
@@ -63,8 +63,26 @@ function camera(snap = false) {
 }
 onLayout(() => camera(true));
 
+function flash(msg) {
+  $('banner').textContent = msg;
+  $('banner').classList.add('show');
+  clearTimeout(bannerTimer);
+  bannerTimer = setTimeout(() => $('banner').classList.remove('show'), 1600);
+}
 function placeCar() {
-  carEl.setAttribute('transform', `translate(${state.x.toFixed(1)},${ROAD_Y}) scale(${state.face},1)`);
+  // Ramps: the car climbs, flies over the gap and rolls down the other side
+  const c = SCENES[state.page].jump;
+  const h = jumpHeight(c, state.x);
+  const tilt = (-Math.atan((jumpHeight(c, state.x + 6) - jumpHeight(c, state.x - 6)) / 12) * 180) / Math.PI;
+  carEl.setAttribute('transform', `translate(${state.x.toFixed(1)},${(ROAD_Y - h).toFixed(1)}) rotate(${tilt.toFixed(1)}) scale(${state.face},1)`);
+  const flying = c != null && Math.abs(state.x - c) < JUMP.gap;
+  if (flying !== state.flying) {
+    state.flying = flying;
+    if (state.mode === 'book') {
+      if (flying) sfx.vroom();
+      else { sfx.pop(); flash('🚀 Jump!'); }
+    }
+  }
   const num = carEl.querySelector('.num');
   if (num) num.setAttribute('transform', `scale(${state.face},1)`); // keep the number readable
 }

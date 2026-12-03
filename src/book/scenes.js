@@ -39,6 +39,8 @@ export const FACTS = {
   ramone: { e: '🎨', t: 'This is Ramone. He paints cars in bright colours.', anim: 'hop', snd: 'honk' },
   fillmore: { e: '🚌', t: 'This is Fillmore. He is a bus. A bus can carry lots of friends.', anim: 'hop', snd: 'honk' },
   sarge: { e: '⭐', t: 'This is Sarge. He is a jeep. Jeeps can drive over rocks and mud.', anim: 'hop', snd: 'honk' },
+  doc: { e: '🏆', t: 'This is Doc Hudson. He was a famous race car. He won three Piston Cups!', anim: 'hop', snd: 'honk' },
+  dochome: { e: '🏠', t: 'This is where Doc Hudson lives. He is the town doctor. He fixes cars when they feel sick.', anim: 'wiggle', snd: 'pop' },
   fritter: { e: '🚌', t: 'This is Miss Fritter. She is a school bus. School buses are yellow so everyone can see them.', anim: 'hop', snd: 'honk' },
   floodlight: { e: '💡', t: 'Big bright lights help us see when it is dark.', anim: 'grow', snd: 'pop' },
   eight: { e: '8️⃣', t: 'This track is shaped like the number eight!', anim: 'wiggle', snd: 'pop' },
@@ -84,6 +86,33 @@ function road(surface, dash, verge) {
   return s + '<rect class="roadhit" x="0" y="700" width="1600" height="200" fill="transparent"/>';
 }
 
+// A jump: a ramp up, a gap to fly over, and a ramp down. It works driving either way.
+// c is the middle of the gap; the car lane is y = 838 (ROAD_Y in main.js).
+export const JUMP = { run: 150, gap: 110, up: 90, air: 33 };
+export function jumpHeight(c, x) {
+  const d = Math.abs(x - c);
+  if (c == null || d >= JUMP.gap + JUMP.run) return 0;
+  if (d > JUMP.gap) return (JUMP.up * (JUMP.gap + JUMP.run - d)) / JUMP.run; // on a ramp
+  return JUMP.up + JUMP.air * (1 - (d / JUMP.gap) ** 2); // flying
+}
+function jump(c, over) {
+  const wedge = (k) => { // k = -1 left ramp, 1 right ramp
+    const lo = c + k * (JUMP.gap + JUMP.run);
+    const hi = c + k * JUMP.gap;
+    const at = (t, dy) => `${lo + (hi - lo) * t},${842 - JUMP.up * t + dy}`;
+    let arrows = '';
+    for (const t of [0.3, 0.52, 0.74]) arrows += `<path d="M${at(t - 0.07, 8 + JUMP.up * 0.5 * t)} L${at(t, 4)} " style="fill:none;stroke:#fff;stroke-width:7;stroke-linecap:round"/>`;
+    return path(`M${lo},842 L${hi},${842 - JUMP.up} V842Z`, '#e0483e') + arrows + rect(hi - (k > 0 ? 0 : 10), 842 - JUMP.up, 10, JUMP.up, '#ffd75a', 3);
+  };
+  return g(over(c) + wedge(-1) + wedge(1), 'class="jump" style="pointer-events:none"');
+}
+// Things to fly over
+const overCones = (c) => [-50, 0, 50].map((x) => path(`M${c + x - 20},842 L${c + x},792 L${c + x + 20},842Z`, '#ff8f3f') + frect(c + x - 12, 818, 24, 8, '#ffffff')).join('');
+const overTires = (c) => [-52, 0, 52].map((x) => ell(c + x, 832, 26, 10, '#3a3340') + ell(c + x, 816, 26, 10, '#3a3340') + ell(c + x, 814, 10, 3, '#8a8296')).join('');
+const overBarrels = (c) => [-48, 0, 48].map((x) => rect(c + x - 18, 792, 36, 50, '#c56a3a', 6) + frect(c + x - 18, 806, 36, 6, '#8a4a2a') + frect(c + x - 18, 824, 36, 6, '#8a4a2a')).join('');
+const overBalls = (c) => [[-46, '#f2708f'], [4, '#5fcfc2'], [50, '#ffd75a']].map(([x, col]) => circ(c + x, 818, 24, col) + line(`M${c + x - 22},812 Q${c + x},824 ${c + x + 22},812`, 4)).join('');
+const overHay = (c) => [-44, 44].map((x) => rect(c + x - 38, 794, 76, 48, '#f0cf62', 10) + line(`M${c + x - 14},794 V842 M${c + x + 14},794 V842`, 4)).join('');
+
 const lamp = (x) => rect(x - 5, 500, 10, 200, '#4a3a3a', 4) + glow(x, 490, 120) + circ(x, 490, 18, '#fff7d6>#ffe27a');
 
 // ---------------------------------------------------------------- Radiator Springs
@@ -111,7 +140,7 @@ function town() {
   let awning = '';
   ['#4caf50', '#ffffff', '#e0483e'].forEach((f, i) => { awning += path(`M${672 + i * 56},530 h56 v24 a28,16 0 0 1 -56,0Z`, f); });
   s += rect(680, 550, 152, 150, '#f8ead0', 10) + win(694, 600, 54, 60) + rect(770, 610, 46, 90, '#8a5a36', 8) + awning
-    + rect(690, 484, 132, 36, '#fff6e0', 10) + text(756, 509, "Luigi's Tires", 19, '#2e8b3d');
+    + rect(676, 484, 160, 36, '#fff6e0', 10) + text(756, 509, 'Guido and Luigi', 18, '#2e8b3d');
 
   let tires = '';
   for (let i = 0; i < 7; i++) tires += ell(885 + i * 3, 686 - i * 25, 40, 15, '#3a3340') + ell(885 + i * 3, 684 - i * 25, 16, 5, '#8a8296');
@@ -126,8 +155,15 @@ function town() {
   s += hot('cactus', rect(1288, 592, 22, 54, '#58b874', 11) + rect(1294, 626, 34, 20, '#58b874', 10) + rect(1362, 572, 22, 50, '#58b874', 11) + rect(1344, 602, 34, 20, '#58b874', 10)
     + rect(1320, 556, 34, 144, '#58b874', 17) + circ(1337, 552, 9, '#f2708f'));
 
+  // Doc Hudson's home: a garage with his three trophies in the window
+  const cup = (x) => path(`M${x - 9},598 h18 v8 q0,10 -9,12 q-9,-2 -9,-12Z`, '#ffd75a') + frect(x - 6, 620, 12, 5, '#c9952a');
+  s += hot('dochome', rect(1416, 556, 172, 144, '#eef2f7', 10) + path('M1404,560 L1430,508 H1574 L1600,560Z', '#1f3a7a')
+    + rect(1432, 590, 64, 44, '#d4f1ff>#ffe08a', 6) + cup(1448) + cup(1464) + cup(1480)
+    + rect(1508, 600, 68, 100, '#8a8296', 6) + line('M1508,625 H1576 M1508,650 H1576 M1508,675 H1576', 3)
+    + rect(1426, 518, 152, 34, '#fff6e0', 10) + text(1502, 542, 'Doc Hudson', 19, '#1f3a7a'));
+
   s += g(g(circ(0, 0, 22, '#d9b67a') + line('M-12,-8 Q0,8 12,-8 M-11,9 Q0,-5 12,8', 3), 'class="roll"'), 'class="tumble"');
-  return s + road('#666a80>#30355a', '#f4f0e6>#8a8fb0', '#d9c3a5') + folk('flo', 500) + folk('luigi', 730) + folk('guido', 836, 0.85);
+  return s + road('#666a80>#30355a', '#f4f0e6>#8a8fb0', '#d9c3a5') + folk('flo', 500) + folk('luigi', 730) + folk('guido', 836, 0.85) + folk('doc', 1494, 0.66) + jump(1090, overCones);
 }
 
 // ---------------------------------------------------------------- Piston Cup Speedway
@@ -170,7 +206,7 @@ function speedway() {
   for (let x = 0; x < 1600; x += 50) strip += frect(x, 700, 50, 30, (x / 50) % 2 ? '#ffffff' : '#e0483e');
   let start = '';
   for (let i = 0; i < 2; i++) for (let j = 0; j < 9; j++) start += frect(780 + i * 20, 730 + j * 20, 20, 20, (i + j) % 2 ? '#2f2a36' : '#ffffff');
-  return s + road('#5d6178>#2c3156', '#ffffff>#8a8fb0', '#e0483e') + strip + start + folk('ramone', 650, 0.72, true);
+  return s + road('#5d6178>#2c3156', '#ffffff>#8a8fb0', '#e0483e') + strip + start + folk('ramone', 650, 0.72, true) + jump(1090, overTires);
 }
 
 // ---------------------------------------------------------------- Thunder Hollow
@@ -211,7 +247,7 @@ function derby() {
     + '<rect class="roadhit" x="0" y="700" width="1600" height="200" fill="transparent"/>';
   s += hot('puddle', ell(940, 782, 86, 20, '#5a3f28') + ell(916, 778, 30, 6, '#8a6a48'));
   // Miss Fritter plays tag: she follows the car along the edge of the mud (see main.js)
-  return s + g(folk('fritter', 0, 0.8), 'class="follower" data-x="600"');
+  return s + g(folk('fritter', 0, 0.8), 'class="follower" data-x="600"') + jump(520, overBarrels);
 }
 
 // ---------------------------------------------------------------- Fireball Beach
@@ -253,7 +289,7 @@ function beach() {
   s += hot('ball', circ(1265, 668, 32, '#ffffff') + path('M1265,636 Q1243,668 1265,700 Q1287,668 1265,636Z', '#e0483e') + line('M1234,660 Q1265,672 1296,660', 4));
 
   let tracks = frect(0, 730, 1600, 170, '#ecd08e') + frect(0, 796, 1600, 10, '#dfc07c') + frect(0, 842, 1600, 10, '#dfc07c');
-  return s + tracks + '<rect class="roadhit" x="0" y="700" width="1600" height="200" fill="transparent"/>' + folk('fillmore', 372, 0.66);
+  return s + tracks + '<rect class="roadhit" x="0" y="700" width="1600" height="200" fill="transparent"/>' + folk('fillmore', 372, 0.66) + jump(1000, overBalls);
 }
 
 // ---------------------------------------------------------------- Tractor Farm
@@ -286,14 +322,14 @@ function farm() {
   s += tractor(750, 1) + tractor(920, 2) + tractor(1090, 3);
 
   return s + frect(0, 700, 1600, 34, '#7cc45a') + frect(0, 730, 1600, 170, '#c99a64') + frect(0, 796, 1600, 10, '#b98753') + frect(0, 842, 1600, 10, '#b98753')
-    + '<rect class="roadhit" x="0" y="700" width="1600" height="200" fill="transparent"/>' + folk('sarge', 528, 0.68);
+    + '<rect class="roadhit" x="0" y="700" width="1600" height="200" fill="transparent"/>' + folk('sarge', 528, 0.68) + jump(1050, overHay);
 }
 
 // The pages of the book, in order. Add a new page by adding a function above and an entry here.
 export const SCENES = [
-  { id: 'town', name: 'Radiator Springs', emoji: '🏜️', build: town, say: 'Welcome to Radiator Springs!' },
-  { id: 'track', name: 'Piston Cup Speedway', emoji: '🏁', build: speedway, say: 'This is the Piston Cup Speedway!' },
-  { id: 'derby', name: 'Thunder Hollow', emoji: '🚌', build: derby, say: 'This is Thunder Hollow! Miss Fritter wants to play tag!' },
-  { id: 'beach', name: 'Fireball Beach', emoji: '🏖️', build: beach, say: 'This is Fireball Beach!' },
-  { id: 'farm', name: 'Tractor Farm', emoji: '🚜', build: farm, say: 'This is the tractor farm. Shhh, do not wake the tractors!' },
+  { id: 'town', jump: 1090, name: 'Radiator Springs', emoji: '🏜️', build: town, say: 'Welcome to Radiator Springs!' },
+  { id: 'track', jump: 1090, name: 'Piston Cup Speedway', emoji: '🏁', build: speedway, say: 'This is the Piston Cup Speedway!' },
+  { id: 'derby', jump: 520, name: 'Thunder Hollow', emoji: '🚌', build: derby, say: 'This is Thunder Hollow! Miss Fritter wants to play tag!' },
+  { id: 'beach', jump: 1000, name: 'Fireball Beach', emoji: '🏖️', build: beach, say: 'This is Fireball Beach!' },
+  { id: 'farm', jump: 1050, name: 'Tractor Farm', emoji: '🚜', build: farm, say: 'This is the tractor farm. Shhh, do not wake the tractors!' },
 ];

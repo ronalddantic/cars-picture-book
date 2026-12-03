@@ -22,6 +22,7 @@ export const FOLK = {
   fillmore: { id: 'fillmore', name: 'Fillmore', color: '#a6dcae', eyes: '#2b7fd9' },
   sarge: { id: 'sarge', name: 'Sarge', color: '#6b7f3a', eyes: '#7a4a1e' },
   fritter: { id: 'fritter', name: 'Miss Fritter', color: '#f2b21f', eyes: '#7a4a1e' },
+  doc: { id: 'doc', name: 'Doc Hudson', color: '#1f3a7a', accent: '#ffd21f', number: '51', eyes: '#2b7fd9', plain: true },
 };
 export const byId = (id) => CARS.find((c) => c.id === id) || FOLK[id];
 
@@ -133,6 +134,7 @@ const SHAPES = {
     over: () => `<path d="M-64,-58 l8,-8 h12 l8,8 v12 l-8,8 h-12 l-8,-8Z" fill="#e0342b" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/>`,
   },
 };
+SHAPES.doc = { ...SHAPES.sally, deco: null, back: null, over: null }; // a round old coupe, like Sally's shape
 const STD = { glass: 'M2,-98 Q44,-96 70,-66 H2Z', side: 'M-50,-68 Q-34,-96 -6,-98 V-68Z', eyes: [20, -80, 45, -78], er: 10.5, mouth: [104, -44], wheels: [[-74, 23], [76, 23]], lamp: [117, -58], shadow: 126 };
 
 let uid = 0;

@@ -106,3 +106,13 @@ body.night #menu { background: linear-gradient(rgba(5, 10, 35, .1), rgba(5, 10, 
 #to-book { pointer-events: auto; text-decoration: none; border: 3px solid #fff; border-radius: 16px; background: rgba(255, 255, 255, .9); font-size: 18px; padding: 8px 12px; box-shadow: 0 4px 0 rgba(0, 0, 0, .2); }
 #stars { white-space: nowrap; }
 @media (max-width: 1500px) { #places button .label { display: none; } }
+
+/* Lap counter with its reset button */
+#laps {
+  display: flex; align-items: center; gap: 6px; white-space: nowrap; border: 3px solid #fff; border-radius: 16px;
+  background: #e3f6e6; color: #223; font-size: 18px; font-weight: 700; padding: 4px 6px 4px 12px; box-shadow: 0 4px 0 rgba(0, 0, 0, .2);
+}
+#laps b { min-width: 1ch; text-align: center; }
+#laps.bump { animation: lapbump .5s; }
+@keyframes lapbump { 40% { transform: scale(1.35); background: #ffd21f; } }
+#right #lap-reset { border: 2px solid #223; border-radius: 50%; width: 30px; height: 30px; padding: 0; font-size: 16px; line-height: 1; background: #fff; box-shadow: none; }
