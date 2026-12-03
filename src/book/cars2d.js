@@ -147,6 +147,30 @@ const STD = { glass: 'M2,-98 Q44,-96 70,-66 H2Z', side: 'M-50,-68 Q-34,-96 -6,-9
 
 let uid = 0;
 
+// A colouring-book version of a car: every part is white until it is painted.
+// Each part is filled from a CSS variable (--p-body, --p-roof, ...) that the colouring game sets on the <svg>.
+export function colorSVG(s) {
+  const sh = { ...STD, ...(SHAPES[s.id] || SHAPES.lightning) };
+  const id = 'k' + uid++;
+  const part = (name) => `class="part" data-part="${name}" fill="var(--p-${name}, #fff)"`;
+  const zone = (name, y, h) => `<rect x="-170" y="${y}" width="340" height="${h}" clip-path="url(#${id}b)" ${part(name)} stroke="${INK}" stroke-width="3"/>`;
+  const [x1, y1, x2, y2] = sh.eyes;
+  const eye = (x, y, r) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${s.eyes}"/><circle cx="${x + 1.5}" cy="${y}" r="${r * 0.52}" fill="#111"/><circle cx="${x + 4.5}" cy="${y - 3.5}" r="${r * 0.24}" fill="#fff"/>`;
+  const back = sh.back ? sh.back({ ...s, color: 'var(--p-wing, #fff)', accent: 'var(--p-wing, #fff)' }) : '';
+  const [mx, my] = sh.mouth;
+  return `${back.includes('--p-wing') ? `<g class="part" data-part="wing">${back}</g>` : back}
+    <clipPath id="${id}b"><path d="${sh.body}"/></clipPath>
+    <clipPath id="${id}g"><path d="${sh.glass}"/></clipPath>
+    <path d="${sh.body}" ${part('body')}/>
+    ${zone('roof', -220, 154)}${zone('stripe', -56, 12)}${zone('skirt', -36, 60)}
+    <path d="${sh.body}" fill="none" ${ST} pointer-events="none"/>
+    <path d="${sh.side}" fill-rule="evenodd" ${part('window')} ${ST} stroke-width="4"/>
+    <g pointer-events="none"><path d="${sh.glass}" fill="#fff"/><g clip-path="url(#${id}g)">${eye(x1, y1, sh.er * 0.94)}${eye(x2, y2, sh.er)}</g>
+      <path d="${sh.glass}" fill="none" ${ST} stroke-width="4"/>
+      <path d="M${mx - 13},${my - 2} q13,12 26,0" fill="none" ${ST} stroke-width="4"/></g>
+    ${sh.wheels.map(([x, wr], i) => `<g transform="translate(${x},${-wr})"><circle r="${wr}" ${part('tire' + i)} ${ST}/><circle r="${wr * 0.5}" ${part('rim' + i)} stroke="${INK}" stroke-width="3"/></g>`).join('')}`;
+}
+
 // Options on the spec: plain (no markings, used by the paint game).
 export function carSVG(s) {
   const sh = { ...STD, ...(SHAPES[s.id] || SHAPES.lightning) };

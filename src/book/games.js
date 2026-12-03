@@ -45,7 +45,10 @@ const GAMES = {
   count: {
     title: "🛞 Luigi's Tire Count",
     fans: [['luigi', 'guido'], ['sally', 'mater']],
-    round(spec, i) {
+    // Pick one when the game opens. Add a mode here and a case in sum() below.
+    modes: [['count', '🔢', 'Count'], ['add', '➕', 'Add'], ['sub', '➖', 'Take away'], ['mul', '✖️', 'Times'], ['div', '➗', 'Share']],
+    round(spec, i, mode) {
+      if (mode && mode !== 'count') return sum(mode, i);
       const n = 1 + rand(i < 2 ? 5 : 10);
       const near = shuffle([n - 2, n - 1, n + 1, n + 2].filter((v) => v >= 1 && v <= 12)).slice(0, 2);
       let tires = '';
@@ -65,8 +68,58 @@ const GAMES = {
   },
 };
 
+// Tires for the sums. from: where the count-out-loud hop starts; gone: how many at the end are taken away.
+const tires = (n, { from = 0, gone = 0, small = false } = {}) => Array.from({ length: n }, (_, k) => `<i class="tire${small ? ' small' : ''}${k >= n - gone ? ' away' : ''}" style="animation-delay:${(from + k) * 0.3}s"></i>`).join('');
+
+// One adding / taking away / times / sharing question, shown with tires.
+function sum(mode, i) {
+  const big = i >= 2; // the first two questions are easy ones
+  let ans, text, say, yes, stage;
+  if (mode === 'add') {
+    const a = 1 + rand(big ? 5 : 3);
+    const b = 1 + rand(big ? 5 : 3);
+    ans = a + b;
+    const small = ans > 6;
+    stage = `<div class="sum"><div class="grp">${tires(a, { small })}</div><b class="op">+</b><div class="grp">${tires(b, { from: a, small })}</div></div>`;
+    text = `${a} + ${b} = ?`;
+    say = `${a} plus ${b}. How many tires altogether?`;
+    yes = `${a} plus ${b} makes ${ans}!`;
+  } else if (mode === 'sub') {
+    const a = 2 + rand(big ? 8 : 4);
+    const b = 1 + rand(a - 1);
+    ans = a - b;
+    stage = `<div class="tires">${tires(a, { gone: b, small: a > 6 })}</div>`;
+    text = `${a} − ${b} = ?`;
+    say = `${a} tires. Take away ${b}. How many are left?`;
+    yes = `${a} take away ${b} leaves ${ans}!`;
+  } else if (mode === 'mul') {
+    const a = 2 + rand(big ? 2 : 1);
+    const b = 1 + rand(big ? 4 : 3);
+    ans = a * b;
+    stage = `<div class="sum">${Array.from({ length: a }, (_, k) => `<div class="grp">${tires(b, { from: k * b, small: true })}</div>`).join('')}</div>`;
+    text = `${a} × ${b} = ?`;
+    say = `${a} groups of ${b}. How many tires altogether?`;
+    yes = `${a} times ${b} is ${ans}!`;
+  } else {
+    const cars = 2 + rand(big ? 2 : 1);
+    ans = 1 + rand(big ? 4 : 3);
+    const all = cars * ans;
+    stage = `<div class="sum">${Array.from({ length: cars }, (_, k) => `<div class="grp"><span class="who">🚗</span>${tires(ans, { from: k ? 99 : 0, small: true })}</div>`).join('')}</div>`;
+    text = `${all} ÷ ${cars} = ?`;
+    say = `${all} tires shared by ${cars} cars. How many tires for each car?`;
+    yes = `${all} shared by ${cars} is ${ans} each!`;
+  }
+  const near = shuffle([ans - 2, ans - 1, ans + 1, ans + 2].filter((v) => v >= 0 && v !== ans)).slice(0, 2);
+  return {
+    text, say, stage,
+    options: shuffle([ans, ...near]).map((v) => ({ html: `<span class="digit">${v}</span>`, ok: v === ans, wrong: `Not ${v}. Count the tires!` })),
+    right(el) { el.classList.add('counting'); return yes; },
+    wait: 2200 + Math.min(ans, 10) * 250,
+  };
+}
+
 let root = null;
-let spec, onClose, game, round, lock, rightBtn;
+let spec, onClose, game, round, lock, rightBtn, mode;
 const el = (sel) => root.querySelector(sel);
 
 function build() {
@@ -78,11 +131,13 @@ function build() {
     <h2 class="ask"></h2>
     <div class="stage"></div>
     <div class="choices"></div>
+    <div class="modes"></div>
     <div class="fanbox"></div>
-    <div class="win"><h2>🎉 Great job! 🎉</h2><button class="again">🔁 Again</button><button class="done">📖 Back to the book</button></div>`;
+    <div class="win"><h2>🎉 Great job! 🎉</h2><button class="again">🔁 Again</button><button class="other">🔢 Another game</button><button class="done">📖 Back to the book</button></div>`;
   document.body.appendChild(root);
   el('.x').onclick = el('.done').onclick = () => { root.classList.add('hidden'); onClose?.(); };
   el('.again').onclick = () => start();
+  el('.other').onclick = () => pick();
 }
 
 export function openGame(id, carSpec, done) {
@@ -92,7 +147,24 @@ export function openGame(id, carSpec, done) {
   onClose = done;
   if (!root) build();
   el('.fanbox').innerHTML = fansHTML(...game.fans, spec.id);
-  start();
+  el('.other').hidden = !game.modes;
+  mode = null;
+  if (game.modes) pick();
+  else start();
+}
+
+// Games with modes (count / add / take away / times / share) ask which one first.
+function pick() {
+  root.className = 'gamebg picking';
+  el('.ask').textContent = 'What do you want to play?';
+  el('.modes').innerHTML = '';
+  game.modes.forEach(([id, sign, name]) => {
+    const b = document.createElement('button');
+    b.innerHTML = `<b>${sign}</b>${name}`;
+    b.onclick = () => { mode = id; sfx.pop(); start(); };
+    el('.modes').appendChild(b);
+  });
+  sfx.speak('What do you want to play?');
 }
 
 function start() {
@@ -105,7 +177,7 @@ function start() {
 function next() {
   if (round >= ROUNDS) return win();
   lock = false;
-  const r = game.round(spec, round);
+  const r = game.round(spec, round, mode);
   const stage = el('.stage');
   stage.className = 'stage';
   stage.innerHTML = r.stage;
@@ -154,5 +226,6 @@ function win() {
 
 // Answers by itself (used for testing: /?car=cruz&game=count&demo=1).
 export function demoGame() {
+  setTimeout(() => { if (root?.classList.contains('picking')) el('.modes').children[new URLSearchParams(location.search).get('mode') || 0]?.click(); }, 100);
   setInterval(() => { if (!lock && root?.classList.contains('playing')) rightBtn?.click(); }, 300);
 }

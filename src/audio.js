@@ -5,19 +5,32 @@ let engineOsc = null;
 let engineGain = null;
 let muted = false;
 
-// Read-aloud voice: use the most natural English voice this device has, never the novelty ones.
-let voice = null;
+// Read-aloud voice: use the most natural English voices this device has, never the novelty ones.
+// Each character gets a woman's or a man's voice, made higher/lower and faster/slower to suit them.
+// (These are the device's own voices, so they hint at the character; they are not the movie voices.)
+const VOICES = {
+  lightning: ['m', 1.15, 1.0], storm: ['m', 0.8, 0.95], cruz: ['f', 1.2, 1.0], king: ['m', 0.7, 0.85],
+  chick: ['m', 1.3, 1.08], francesco: ['m', 1.05, 1.0], mater: ['m', 0.75, 0.84], sally: ['f', 1.0, 0.92],
+  luigi: ['m', 1.4, 1.05], guido: ['m', 1.7, 1.15], flo: ['f', 0.85, 0.88], ramone: ['m', 0.9, 0.9],
+  fillmore: ['m', 0.8, 0.78], sarge: ['m', 0.6, 1.05], fritter: ['f', 0.65, 0.9], doc: ['m', 0.55, 0.82], frank: ['m', 0.3, 0.8],
+};
+const NARRATOR = ['f', 1.05, 0.92];
+const FEMALE = /Samantha|Ava|Allison|Zoe|Nicky|Joelle|Karen|Serena|Moira|Tessa|Susan|Female|Aria|Jenny|Libby|Sonia|Michelle|Zira|Hazel|Google US English/i;
+const MALE = /Daniel|Alex\b|Aaron|Tom\b|Evan|Nathan|Oliver|Arthur|Gordon|Rishi|Male|Guy\b|Ryan|David|Mark\b|George|Christopher|Eric\b|Brian|Andrew|Liam|William|Thomas/i;
+const voices = { f: null, m: null };
+let who = NARRATOR;
 function pickVoice() {
   const score = (v) => {
     let n = 0;
     if (/natural|neural|premium|enhanced|siri/i.test(v.name)) n += 50;
-    if (/Samantha|Ava|Allison|Zoe|Nicky|Joelle|Karen|Serena|Moira|Google US English|Google UK English Female|Aria|Jenny|Libby/i.test(v.name)) n += 20;
+    if (FEMALE.test(v.name) || MALE.test(v.name)) n += 20;
     if (/Albert|Bad News|Bahh|Bells|Boing|Bubbles|Cellos|Jester|Organ|Superstar|Trinoids|Whisper|Wobble|Zarvox|Fred|Junior|Ralph|Kathy|Good News|Eddy|Flo|Grandma|Grandpa|Reed|Rocko|Sandy|Shelley|Compact|eSpeak/i.test(v.name)) n -= 60;
     if (/en[-_]US/i.test(v.lang)) n += 5;
     return n;
   };
-  const english = speechSynthesis.getVoices().filter((v) => /^en/i.test(v.lang));
-  voice = english.sort((a, b) => score(b) - score(a))[0] || null;
+  const english = speechSynthesis.getVoices().filter((v) => /^en/i.test(v.lang)).sort((x, y) => score(y) - score(x));
+  voices.m = english.find((v) => MALE.test(v.name) && !FEMALE.test(v.name) && score(v) > 0) || null;
+  voices.f = english.find((v) => v !== voices.m && !MALE.test(v.name)) || english.find((v) => v !== voices.m) || english[0] || null;
 }
 if (window.speechSynthesis) {
   pickVoice();
@@ -111,14 +124,19 @@ export const sfx = {
     tone({ type: 'sawtooth', from: 190, to: 120, dur: 0.9, vol: 0.14 });
     tone({ type: 'sine', from: 95, to: 62, dur: 0.9, vol: 0.2 });
   },
-  speak(text) {
+  // Whose voice reads things out: the character being played.
+  setCharacter(id) { who = VOICES[id] || NARRATOR; },
+  // as: a character id, to make someone else talk (for example Doc saying hello).
+  speak(text, as) {
     if (muted || !window.speechSynthesis) return;
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
-    if (!voice) pickVoice();
-    if (voice) { u.voice = voice; u.lang = voice.lang; }
-    u.rate = 0.92;
-    u.pitch = 1.05;
+    if (!voices.f && !voices.m) pickVoice();
+    const [g, pitch, rate] = VOICES[as] || who;
+    const v = voices[g] || voices.f || voices.m;
+    if (v) { u.voice = v; u.lang = v.lang; }
+    u.rate = rate;
+    u.pitch = Math.max(0.1, Math.min(2, pitch * (g === 'm' && !voices.m ? 0.75 : 1))); // no man's voice here: go deeper instead
     speechSynthesis.speak(u);
   },
 };

@@ -5,6 +5,7 @@ import { view, toApp, appRect, onLayout, lockLandscape } from './view.js';
 import { sfx } from '../audio.js';
 import { openTrace, demo } from './trace.js';
 import { openGame, demoGame } from './games.js';
+import { openColor, demoColor } from './color.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const $ = (id) => document.getElementById(id);
@@ -110,6 +111,7 @@ function start(spec) {
   sfx.init();
   lockLandscape();
   state.spec = spec;
+  sfx.setCharacter(spec.id); // read things out in a voice that suits this character
   // If you are one of the townsfolk, the one standing on the page steps out (no twins!)
   document.querySelectorAll('.gone').forEach((el) => el.classList.remove('gone'));
   const twin = FOLK[spec.id] && document.querySelector(`.hot[data-id="${spec.id}"]`);
@@ -171,7 +173,8 @@ function playMini(id) {
   state.mode = 'game';
   input.left = input.right = false;
   sfx.engine(-1);
-  openGame(id, state.spec, backToBook);
+  if (id === 'color') openColor(state.spec, backToBook);
+  else openGame(id, state.spec, backToBook);
 }
 document.querySelectorAll('[data-game]').forEach((b) => { b.onclick = () => playMini(b.dataset.game); });
 
@@ -414,6 +417,6 @@ if (auto) {
     if (params.has('demo')) demo();
   } else if (params.has('game')) {
     playMini(params.get('game'));
-    if (params.has('demo')) demoGame();
+    if (params.has('demo')) (params.get('game') === 'color' ? demoColor : demoGame)();
   }
 }

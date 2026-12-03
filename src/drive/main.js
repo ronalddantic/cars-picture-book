@@ -6,7 +6,7 @@ import { buildWorld, PLACES, BOUNDS, TRACK, SAND_Z, rampHeight } from './world.j
 import { buildNpcs } from './npcs.js';
 import { buildTower } from './tower.js';
 import { sfx } from '../audio.js';
-import { view, onLayout, lockLandscape } from '../book/view.js'; // phones always play sideways
+import { view, onLayout, lockLandscape, toApp } from '../book/view.js'; // phones always play sideways
 
 const $ = (id) => document.getElementById(id);
 const isTouch = matchMedia('(pointer: coarse)').matches;
@@ -116,6 +116,7 @@ function start(spec) {
   lockLandscape();
   if (state.car) scene.remove(state.car);
   state.spec = spec;
+  sfx.setCharacter(spec.id);
   state.car = makeCar(spec);
   state.car.rotation.order = 'YXZ'; // turn first, then tip the nose up or down
   state.car.add(headlights);
@@ -126,8 +127,8 @@ function start(spec) {
   teleport(PLACES[0], true);
   $('menu').classList.add('hidden');
   $('hud').classList.remove('hidden');
-  const how = isTouch ? 'Press the green button to go!' : 'Use the arrow keys to drive. Press space to honk!';
-  $('hint').textContent = '⬆️⬇️⬅️➡️ drive   ·   SPACE honk   ·   find the ⭐ stars';
+  const how = isTouch ? 'Touch where you want to go, and your car drives there!' : 'Move the mouse and your car follows it. Press space to honk!';
+  $('hint').textContent = isTouch ? '👆 touch where you want to go   ·   find the ⭐ stars' : '🖱️ the car follows the mouse   ·   ⬆️⬇️⬅️➡️ also drive   ·   SPACE honk';
   $('hint').style.opacity = 1;
   setTimeout(() => { $('hint').style.opacity = 0; }, 9000);
   setTimeout(() => sfx.speak(`Hi ${spec.name}! Welcome to Radiator Springs! ${how}`), 200);
@@ -188,11 +189,35 @@ const KEYS = {
 };
 addEventListener('keydown', (e) => {
   if (state.mode !== 'drive') return;
-  if (KEYS[e.code]) { input[KEYS[e.code]] = true; e.preventDefault(); }
+  if (KEYS[e.code]) { input[KEYS[e.code]] = true; pointer.on = false; e.preventDefault(); } // keys take over until the mouse moves again
   if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) honk(); }
 });
 addEventListener('keyup', (e) => { if (KEYS[e.code]) input[KEYS[e.code]] = false; });
-addEventListener('blur', () => { for (const k in input) input[k] = false; });
+addEventListener('blur', () => { for (const k in input) input[k] = false; pointer.on = false; });
+
+// ---------- Follow the mouse / finger ----------
+// The car drives to the spot on the ground under the mouse (or under a finger that is held down).
+// Put the mouse on the car to stop. The arrow keys still work and take over while they are pressed.
+const pointer = { on: false, x: 0, y: 0 };
+const ray = new THREE.Raycaster();
+const ndc = new THREE.Vector2();
+const marker = new THREE.Mesh(new THREE.RingGeometry(1.3, 2, 28), new THREE.MeshBasicMaterial({ color: 0xffd21f, transparent: true, opacity: 0.85, depthWrite: false }));
+marker.rotation.x = -Math.PI / 2;
+marker.visible = false;
+scene.add(marker);
+{
+  const cv = $('game');
+  cv.style.touchAction = 'none';
+  const aim = (e) => {
+    const [ax, ay] = toApp(e.clientX, e.clientY);
+    pointer.x = (ax / view.w) * 2 - 1;
+    pointer.y = 1 - (ay / view.h) * 2;
+  };
+  cv.addEventListener('pointerdown', (e) => { aim(e); pointer.on = true; });
+  cv.addEventListener('pointermove', (e) => { aim(e); if (e.pointerType === 'mouse') pointer.on = true; });
+  for (const ev of ['pointerup', 'pointercancel']) cv.addEventListener(ev, (e) => { if (e.pointerType !== 'mouse') pointer.on = false; });
+  cv.addEventListener('pointerleave', () => { pointer.on = false; });
+}
 document.querySelectorAll('.pad button').forEach((b) => {
   const key = b.dataset.key;
   const set = (v) => (e) => { e.preventDefault(); input[key] = v; b.classList.toggle('on', v); };
@@ -234,7 +259,7 @@ updateTower();
 function hello(n) {
   if (!n) return;
   showBanner(`👋 ${n.name}`);
-  setTimeout(() => sfx.speak(n.line), 350);
+  setTimeout(() => sfx.speak(n.line, n.id), 350);
 }
 
 function honk() {
@@ -276,10 +301,30 @@ function snapCamera() {
 }
 
 function drive(dt, t) {
-  const gas = (input.up ? 1 : 0) - (input.down ? 1 : 0);
-  const steer = (input.left ? 1 : 0) - (input.right ? 1 : 0);
+  let gas = (input.up ? 1 : 0) - (input.down ? 1 : 0);
+  let steer = (input.left ? 1 : 0) - (input.right ? 1 : 0);
   const onSand = state.z > SAND_Z;
-  const top = onSand ? 24 : MAX_SPEED;
+  let top = onSand ? 24 : MAX_SPEED;
+
+  marker.visible = false;
+  if (pointer.on && !gas && !steer) { // follow the mouse / finger
+    ray.setFromCamera(ndc.set(pointer.x, pointer.y), camera);
+    const o = ray.ray.origin;
+    const d = ray.ray.direction;
+    const k = d.y < -0.02 ? Math.min(400, -o.y / d.y) : 400; // pointing at the sky: aim far away
+    const tx = o.x + d.x * k;
+    const tz = o.z + d.z * k;
+    const dist = Math.hypot(tx - state.x, tz - state.z);
+    if (dist > 5) {
+      const want = Math.atan2(tx - state.x, tz - state.z) - state.heading;
+      steer = THREE.MathUtils.clamp(Math.atan2(Math.sin(want), Math.cos(want)) * 2.2, -1, 1);
+      gas = 1;
+      top = Math.min(top, 10 + dist * 1.1); // close to the pointer: go gently
+      marker.visible = k < 400;
+      marker.position.set(tx, 0.25, tz);
+      marker.scale.setScalar(1 + Math.sin(t * 6) * 0.12);
+    } else if (Math.abs(state.speed) > 0.5) gas = -Math.sign(state.speed) * 0.5; // on the car: stop
+  }
 
   if (gas) {
     const braking = Math.sign(gas) !== Math.sign(state.speed) && state.speed !== 0;
@@ -418,13 +463,13 @@ renderer.setAnimationLoop(() => {
       if (e.kind === 'start') { // a chaser woke up
         sfx.roar();
         showBanner(`${e.n.emoji} ${e.n.name} is chasing you!`);
-        setTimeout(() => sfx.speak(e.n.hello), 400);
+        setTimeout(() => sfx.speak(e.n.hello, e.n.id), 400);
       }
       if (e.kind === 'caught') { // harmless: a bump and a head start
         sfx.boing();
         state.speed *= -0.3;
         showBanner(`💥 ${e.n.name} got you!`);
-        setTimeout(() => sfx.speak(e.n.caught), 300);
+        setTimeout(() => sfx.speak(e.n.caught, e.n.id), 300);
       }
     }
   } else {

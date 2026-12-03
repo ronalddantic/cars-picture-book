@@ -163,7 +163,7 @@ body.still * { transition: none !important; }
   font-size: 21px; font-weight: 700; text-decoration: none; box-shadow: 0 6px 0 var(--ink);
 }
 #games-menu .cards b { display: block; font-size: 60px; line-height: 1.2; }
-#g-close, #trace button, #mini .x, #mini .win button { border: 4px solid var(--ink); border-radius: 999px; background: #ffd75a; color: var(--ink); font-size: 19px; font-weight: 700; padding: 9px 20px; box-shadow: 0 4px 0 var(--ink); }
+#g-close, #trace button, #mini .x, #mini .win button, #color .x, #color .tools button { border: 4px solid var(--ink); border-radius: 999px; background: #ffd75a; color: var(--ink); font-size: 19px; font-weight: 700; padding: 9px 20px; box-shadow: 0 4px 0 var(--ink); }
 
 /* ---------- Write your name ---------- */
 #trace { position: fixed; inset: 0; background: #bfeaf9; display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--ink); overflow: hidden; }
@@ -316,8 +316,8 @@ body.night #cars { background-color: #3a3f5c; }
 #games-menu .c4 { background: #c9d8ff; }
 
 /* ---------- Game screens: desert backdrop with friends cheering on the road ---------- */
-#trace.gamebg, #mini.gamebg { background: linear-gradient(#a5e0f7 0 66%, #f2cf94 66% 84%, #d9c3a5 84% 86%, #666a80 86%); }
-body.night #trace.gamebg, body.night #mini.gamebg { background: linear-gradient(#0f1b40 0 66%, #6f6a7d 66% 84%, #5a5670 84% 86%, #30355a 86%); }
+#trace.gamebg, #mini.gamebg, #color.gamebg { background: linear-gradient(#a5e0f7 0 66%, #f2cf94 66% 84%, #d9c3a5 84% 86%, #666a80 86%); }
+body.night #trace.gamebg, body.night #mini.gamebg, body.night #color.gamebg { background: linear-gradient(#0f1b40 0 66%, #6f6a7d 66% 84%, #5a5670 84% 86%, #30355a 86%); }
 .gamebg::before {
   content: ''; position: absolute; left: 0; right: 0; bottom: 34%; height: 24%; background: #ecb794; pointer-events: none;
   clip-path: polygon(0 100%, 2% 34%, 6% 30%, 7% 0, 19% 0, 20% 30%, 24% 34%, 26% 100%, 64% 100%, 66% 50%, 69% 46%, 70% 22%, 84% 22%, 85% 46%, 88% 50%, 90% 100%);
@@ -368,7 +368,7 @@ html.short { /* phone on its side */
   #honk { right: 96px; width: 54px; height: 54px; bottom: 10px; }
   #banner { top: 62px; }
   #games-menu h2 { font-size: 26px; margin-bottom: 6px; }
-  #games-menu .cards > * { width: calc(21 * var(--vw)); }
+  #games-menu .cards > * { width: calc(17 * var(--vw)); font-size: 13px; }
   #games-menu .panel { padding: 8px 14px 12px; }
   #games-menu .cards { margin-bottom: 8px; max-width: none; flex-wrap: nowrap; }
   #mini .dots { font-size: 20px; }
@@ -382,3 +382,43 @@ html.narrow.tall { #banner { top: 132px; } }
 
 /* A townsperson you are playing as leaves their spot on the page */
 .gone { display: none; }
+
+/* ---------- Tire maths: mode picker and sums ---------- */
+#games-menu .c5 { background: #ffd9b8; }
+#games-menu .cards { max-width: 700px; }
+#mini .modes { display: none; }
+#mini.picking > .dots, #mini.picking > .stage, #mini.picking > .choices { display: none; }
+#mini.picking .modes { display: flex; flex: 1; flex-wrap: wrap; align-items: center; align-content: center; justify-content: center; gap: clamp(10px, calc(2.5 * var(--vw)), 26px); }
+#mini .modes button {
+  width: min(calc(16 * var(--vw)), calc(34 * var(--vh)), 170px); min-width: 92px; padding: 10px 4px 12px; border: 5px solid var(--ink); border-radius: 26px;
+  background: #fff6e0; color: var(--ink); font-size: clamp(14px, calc(2 * var(--vw)), 22px); font-weight: 700; box-shadow: 0 7px 0 var(--ink);
+}
+#mini .modes button:nth-child(2) { background: #bfe9c9; }
+#mini .modes button:nth-child(3) { background: #f9c4d2; }
+#mini .modes button:nth-child(4) { background: #c9d8ff; }
+#mini .modes button:nth-child(5) { background: #ffe89a; }
+#mini .modes button:active { transform: translateY(5px); box-shadow: 0 2px 0 var(--ink); }
+#mini .modes b { display: block; font-size: clamp(34px, calc(6 * var(--vw)), 64px); line-height: 1.2; }
+#mini .win button[hidden] { display: none; }
+#mini .sum { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: calc(1.6 * var(--vw)); max-width: calc(96 * var(--vw)); }
+#mini .grp { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: calc(1 * var(--vh)); max-width: calc(34 * var(--vw)); padding: calc(1.4 * var(--vh)); border: 4px dashed var(--ink); border-radius: 22px; background: rgba(255, 246, 224, .75); }
+#mini .op { font-size: clamp(44px, calc(12 * var(--vh)), 96px); line-height: 1; color: var(--ink); }
+#mini .who { font-size: calc(7 * var(--vh)); line-height: 1; flex-basis: 100%; text-align: center; }
+#mini .tire.small { width: min(calc(8 * var(--vh)), calc(8 * var(--vw))); height: min(calc(8 * var(--vh)), calc(8 * var(--vw))); border-width: 4px; }
+#mini .tire.away { position: relative; opacity: .5; animation: none !important; }
+#mini .tire.away::after { content: '✖'; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #e0342b; font-style: normal; font-size: calc(9 * var(--vh)); line-height: 1; }
+
+/* ---------- Colour a car ---------- */
+#color { position: fixed; inset: 0; color: var(--ink); display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: calc(1.2 * var(--vh)); padding: calc(10px + env(safe-area-inset-top)) 12px calc(15 * var(--vh)); overflow: hidden; }
+#color .x { position: absolute; top: 12px; right: 12px; background: #fff6e0; }
+#color h2 { margin: 0; font-size: clamp(22px, min(calc(5 * var(--vw)), calc(8 * var(--vh))), 50px); color: #fff; text-shadow: 0 4px 0 var(--ink); }
+#color .stage { flex: 1; min-height: 0; width: 100%; display: flex; align-items: center; justify-content: center; }
+#color .page { height: 100%; max-width: calc(70 * var(--vw)); transform-origin: 50% 100%; touch-action: none; filter: drop-shadow(0 6px 0 rgba(0, 0, 0, .18)); }
+#color .part { cursor: pointer; transition: fill .15s; }
+#color .paints { display: flex; flex-wrap: wrap; justify-content: center; gap: clamp(5px, calc(1 * var(--vw)), 12px); max-width: calc(72 * var(--vw)); }
+#color .paints button { width: min(calc(6.2 * var(--vw)), calc(11 * var(--vh)), 62px); height: min(calc(6.2 * var(--vw)), calc(11 * var(--vh)), 62px); min-width: 34px; min-height: 34px; border: 4px solid var(--ink); border-radius: 50% 50% 46% 54% / 58% 52% 48% 42%; background: var(--c); box-shadow: 0 4px 0 var(--ink); }
+#color .paints .sel { transform: translateY(-8px) scale(1.18); box-shadow: 0 6px 0 var(--ink), 0 0 0 5px #fff; }
+#color .tools { display: flex; gap: 14px; }
+#color .tools .finish { background: #5fd06e; }
+html.short #color .tools button { font-size: 14px; padding: 5px 12px; }
+html.short #mini .digit { font-size: calc(12 * var(--vh)); }
