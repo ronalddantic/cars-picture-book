@@ -291,7 +291,7 @@ body.night #mini { background: #2a3a78; }
 .logo .l2 { margin-top: 2px; padding: 0 24px; border: 4px solid var(--ink); border-radius: 12px; background: #e0342b; color: #fff; font-size: clamp(18px, calc(3.4 * var(--vw)), 38px); font-weight: 700; }
 #menu p { margin: 6px 0 2px; font-size: clamp(18px, calc(3 * var(--vw)), 30px); }
 #cars {
-  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 16px; width: min(900px, calc(96 * var(--vw))); max-width: none; padding: 14px 16px 12px;
+  display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 10px 8px; width: min(1240px, calc(97 * var(--vw))); max-width: none; padding: 14px 16px 12px;
   border: 5px solid var(--ink); border-radius: 26px; box-shadow: 0 8px 0 var(--ink);
   background: repeating-linear-gradient(90deg, #f4f0e6 0 34px, transparent 34px 68px) 0 50% / 100% 6px no-repeat, #5d6178;
 }
@@ -300,7 +300,7 @@ body.night #cars { background-color: #3a3f5c; }
 .car-card svg { transition: transform .15s; filter: drop-shadow(0 4px 0 rgba(0, 0, 0, .22)); }
 .car-card:hover, .car-card:active { transform: none; }
 .car-card:hover svg, .car-card:active svg { transform: translateY(-8px) scale(1.07) rotate(-2deg); }
-.car-card .plate { display: inline-block; margin-top: -2px; padding: 1px 12px; border: 3px solid var(--ink); border-radius: 999px; background: #fff6e0; line-height: 1.2; }
+.car-card .plate { display: inline-block; margin-top: -2px; padding: 1px 8px; font-size: clamp(10px, calc(1.15 * var(--vw)), 15px); border: 3px solid var(--ink); border-radius: 999px; background: #fff6e0; line-height: 1.2; }
 .game-link { margin-top: 10px; }
 
 /* ---------- Games menu ---------- */
@@ -352,7 +352,7 @@ html.narrow {
   #honk { right: 104px; width: 60px; height: 60px; }
 }
 html.tiny.tall {
-  #cars { grid-template-columns: repeat(2, minmax(0, 1fr)); width: min(380px, calc(94 * var(--vw))); background-image: none; }
+  #cars { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; width: calc(96 * var(--vw)); padding: 8px; background-image: none; }
   .car-card { font-size: 14px; }
 }
 html.short { /* phone on its side */
@@ -379,3 +379,6 @@ html.narrow.tall { #banner { top: 132px; } }
 /* Characters that chase the car along a page */
 .follower.driving .spin { animation: turn .35s linear infinite; }
 .follower.driving .body { animation: bob .28s ease-in-out infinite; }
+
+/* A townsperson you are playing as leaves their spot on the page */
+.gone { display: none; }

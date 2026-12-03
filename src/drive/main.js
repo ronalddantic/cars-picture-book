@@ -1,5 +1,7 @@
 import * as THREE from 'three';
-import { CARS, makeCar } from './cars.js';
+import { CARS, FOLK, makeCar } from './cars.js';
+
+const ALL = [...CARS, ...FOLK]; // everyone can be driven
 import { buildWorld, PLACES, BOUNDS, TRACK, SAND_Z, rampHeight } from './world.js';
 import { buildNpcs } from './npcs.js';
 import { buildTower } from './tower.js';
@@ -63,27 +65,51 @@ function thumbnails() {
   const r = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   r.setSize(380, 240, false);
   const cam = new THREE.PerspectiveCamera(30, 380 / 240, 0.1, 100);
-  cam.position.set(6.5, 3.6, 8.5);
-  cam.lookAt(0, 0.9, 0);
-  return CARS.map((spec) => {
+  const fit = new THREE.Box3();
+  const mid = new THREE.Vector3();
+  const size = new THREE.Vector3();
+  return ALL.map((spec) => {
     const s = new THREE.Scene();
     s.add(new THREE.HemisphereLight(0xffffff, 0x998877, 1.8));
     const d = new THREE.DirectionalLight(0xffffff, 2);
     d.position.set(4, 8, 6);
-    s.add(d, makeCar(spec));
+    const car = makeCar(spec);
+    s.add(d, car);
+    fit.setFromObject(car); // step back far enough to fit big ones like Frank and Miss Fritter
+    fit.getCenter(mid);
+    const k = fit.getSize(size).length() / 8.2;
+    cam.position.set(mid.x + 6.5 * k, mid.y + 2.7 * k, mid.z + 8.5 * k);
+    cam.lookAt(mid);
     r.render(s, cam);
     return r.domElement.toDataURL();
   });
 }
 
 const thumbs = thumbnails();
-CARS.forEach((spec, i) => {
+ALL.forEach((spec, i) => {
   const b = document.createElement('button');
   b.className = 'car-card';
   b.innerHTML = `<img src="${thumbs[i]}" alt="">${spec.name}${spec.number ? `<small>Number ${spec.number}</small>` : '<small>&nbsp;</small>'}`;
   b.onclick = () => start(spec);
   $('cars').appendChild(b);
 });
+
+// When the screen is too small to show everyone, the picker gets pages (◀ ▶).
+let pickPage = 0;
+function layoutPicker() {
+  const per = view.h < 560 ? Math.max(3, Math.min(6, Math.floor((view.w - 130) / 124))) : view.w < 900 ? 9 : ALL.length;
+  const pages = Math.ceil(ALL.length / per);
+  pickPage = Math.max(0, Math.min(pages - 1, pickPage));
+  [...$('cars').children].forEach((b, i) => { b.hidden = Math.floor(i / per) !== pickPage; });
+  $('pg-prev').style.visibility = pickPage > 0 ? 'visible' : 'hidden';
+  $('pg-next').style.visibility = pickPage < pages - 1 ? 'visible' : 'hidden';
+  $('pg-prev').hidden = $('pg-next').hidden = pages < 2;
+  $('pg-dots').innerHTML = pages < 2 ? '' : Array.from({ length: pages }, (_, i) => `<i class="${i === pickPage ? 'on' : ''}"></i>`).join('');
+}
+$('pg-prev').onclick = () => { pickPage--; sfx.pop(); layoutPicker(); };
+$('pg-next').onclick = () => { pickPage++; sfx.pop(); layoutPicker(); };
+onLayout(layoutPicker);
+layoutPicker();
 
 function start(spec) {
   sfx.init();
@@ -331,6 +357,7 @@ function drive(dt, t) {
   state.car.rotation.z = -steer * state.speed * 0.0022;
   state.car.position.y = state.y + (onSand && !state.air ? Math.sin(t * 18) * 0.03 * Math.abs(state.speed) / 24 : 0);
   for (const w of state.car.userData.wheels) w.rotation.x += (state.speed * dt) / 0.5;
+  if (state.car.userData.reel) state.car.userData.reel.rotation.x += dt * (0.6 + Math.abs(state.speed) * 0.25); // Frank's blades
   sfx.engine(Math.abs(state.speed) / MAX_SPEED);
 
   // Stars
@@ -411,7 +438,7 @@ renderer.setAnimationLoop(() => {
 // Shortcuts for testing: /?car=storm&night=1 jumps straight into driving at night.
 const params = new URLSearchParams(location.search);
 if (params.has('night')) setNight(params.get('night') === '1');
-const auto = CARS.find((c) => c.id === params.get('car'));
+const auto = ALL.find((c) => c.id === params.get('car'));
 if (auto) {
   start(auto);
   if (params.has('x')) { // camera spot for testing: &x=..&z=..&h=..

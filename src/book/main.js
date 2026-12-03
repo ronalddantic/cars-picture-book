@@ -1,4 +1,4 @@
-import { CARS, carSVG, byId } from './cars2d.js';
+import { PLAYABLE, FOLK, carSVG, byId } from './cars2d.js';
 import { SCENES, FACTS, JUMP, jumpHeight } from './scenes.js';
 import { paletteCSS } from './svg.js';
 import { view, toApp, appRect, onLayout, lockLandscape } from './view.js';
@@ -25,7 +25,7 @@ style.textContent = paletteCSS();
 document.head.appendChild(style);
 
 // A twinkle above everything that has not been tapped yet
-const total = Object.keys(FACTS).length;
+let total = Object.keys(FACTS).length;
 const found = new Set();
 scenes.forEach((el) => {
   el.querySelectorAll('.hot').forEach((h) => {
@@ -98,7 +98,7 @@ themeButtons.forEach((b) => { b.onclick = () => setNight(!document.body.classLis
 setNight(localStorage.getItem('night') === '1');
 
 // ---------- Cover ----------
-CARS.forEach((spec) => {
+PLAYABLE.forEach((spec) => {
   const b = document.createElement('button');
   b.className = 'car-card';
   b.innerHTML = `<svg viewBox="-152 -146 304 160">${carSVG(spec)}</svg><span class="plate">${spec.name}</span>`;
@@ -110,6 +110,12 @@ function start(spec) {
   sfx.init();
   lockLandscape();
   state.spec = spec;
+  // If you are one of the townsfolk, the one standing on the page steps out (no twins!)
+  document.querySelectorAll('.gone').forEach((el) => el.classList.remove('gone'));
+  const twin = FOLK[spec.id] && document.querySelector(`.hot[data-id="${spec.id}"]`);
+  if (twin) [twin, twin.closest('.follower'), document.querySelector(`.sparkle[data-for="${spec.id}"]`)].forEach((el) => el?.classList.add('gone'));
+  total = Object.keys(FACTS).length - (twin && !found.has(spec.id) ? 1 : 0);
+  $('stars').textContent = `⭐ ${found.size} / ${total}`;
   state.mode = 'book';
   carEl.innerHTML = carSVG(spec);
   $('menu').classList.add('hidden');
@@ -238,7 +244,7 @@ document.querySelectorAll('.follower').forEach((f) => {
   f.setAttribute('transform', `translate(${f.dataset.x},0)`);
 });
 function follow(dt) {
-  scenes[state.page].querySelectorAll('.follower').forEach((f) => {
+  scenes[state.page].querySelectorAll('.follower:not(.gone)').forEach((f) => {
     const s = followers.get(f);
     s.rest -= dt;
     // after a tag she backs off to give a head start, then comes again
@@ -392,7 +398,7 @@ if (params.has('night')) {
   document.body.classList.add('still'); // no fade, so screenshots show the final colours
   setNight(params.get('night') === '1');
 }
-const auto = CARS.find((c) => c.id === params.get('car'));
+const auto = PLAYABLE.find((c) => c.id === params.get('car'));
 if (auto) {
   start(auto);
   const p = Number(params.get('page') || 0);

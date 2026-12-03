@@ -22,15 +22,15 @@ button { font-family: inherit; cursor: pointer; }
 }
 #menu h1 span { display: block; color: #fff; font-size: .55em; margin-top: 6px; }
 #menu p { font-size: clamp(20px, 3.5vw, 34px); margin: 8px 0; text-shadow: 0 2px 6px rgba(0, 0, 0, .5); }
-#cars { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; max-width: 900px; }
+#cars { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; max-width: 1180px; }
 .car-card {
-  width: 190px; padding: 8px 8px 12px; border: 4px solid #fff; border-radius: 22px;
-  background: rgba(255, 255, 255, .92); color: #223; font-size: 20px; font-weight: 700;
+  width: clamp(104px, 13.5vw, 150px); padding: 6px 6px 8px; border: 4px solid #fff; border-radius: 20px;
+  background: rgba(255, 255, 255, .92); color: #223; font-size: clamp(12px, 1.5vw, 16px); font-weight: 700;
   box-shadow: 0 8px 0 rgba(0, 0, 0, .25); transition: transform .12s;
 }
 .car-card:hover, .car-card:active { transform: translateY(-6px) scale(1.04); }
 .car-card img { width: 100%; display: block; }
-.car-card small { display: block; font-size: 14px; font-weight: 600; opacity: .7; }
+.car-card small { display: block; font-size: 12px; font-weight: 600; opacity: .7; }
 
 /* ---------- HUD ---------- */
 #hud { position: fixed; inset: 0; pointer-events: none; }
@@ -116,3 +116,12 @@ body.night #menu { background: linear-gradient(rgba(5, 10, 35, .1), rgba(5, 10, 
 #laps.bump { animation: lapbump .5s; }
 @keyframes lapbump { 40% { transform: scale(1.35); background: #ffd21f; } }
 #right #lap-reset { border: 2px solid #223; border-radius: 50%; width: 30px; height: 30px; padding: 0; font-size: 16px; line-height: 1; background: #fff; box-shadow: none; }
+
+/* Car picker pages */
+#picker { display: flex; align-items: center; gap: 8px; max-width: 100%; }
+.car-card[hidden], .pg[hidden] { display: none; }
+.pg { flex: none; width: 56px; height: 56px; border: 4px solid #fff; border-radius: 50%; background: #ffb21f; color: #223; font-size: 24px; box-shadow: 0 5px 0 rgba(0, 0, 0, .25); }
+.pg:active { transform: translateY(3px); }
+#pg-dots { display: flex; gap: 8px; min-height: 12px; }
+#pg-dots i { width: 12px; height: 12px; border-radius: 50%; background: rgba(255, 255, 255, .45); }
+#pg-dots i.on { background: #ffd21f; }

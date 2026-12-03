@@ -22,8 +22,10 @@ export const FOLK = {
   fillmore: { id: 'fillmore', name: 'Fillmore', color: '#a6dcae', eyes: '#2b7fd9' },
   sarge: { id: 'sarge', name: 'Sarge', color: '#6b7f3a', eyes: '#7a4a1e' },
   fritter: { id: 'fritter', name: 'Miss Fritter', color: '#f2b21f', eyes: '#7a4a1e' },
-  doc: { id: 'doc', name: 'Doc Hudson', color: '#1f3a7a', accent: '#ffd21f', number: '51', eyes: '#2b7fd9', plain: true },
+  doc: { id: 'doc', name: 'Doc Hudson', color: '#1f3a7a', accent: '#ffd21f', number: '51', eyes: '#2b7fd9' },
 };
+// Everyone you can pick on the cover.
+export const PLAYABLE = [...CARS, ...Object.values(FOLK)];
 export const byId = (id) => CARS.find((c) => c.id === id) || FOLK[id];
 
 const INK = '#4a2a1a';
@@ -134,7 +136,13 @@ const SHAPES = {
     over: () => `<path d="M-64,-58 l8,-8 h12 l8,8 v12 l-8,8 h-12 l-8,-8Z" fill="#e0342b" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/>`,
   },
 };
-SHAPES.doc = { ...SHAPES.sally, deco: null, back: null, over: null }; // a round old coupe, like Sally's shape
+SHAPES.doc = { // 1951 Hudson Hornet: long, low and round, with a fastback roof and chrome trim
+  body: 'M-134,-28 Q-142,-48 -124,-56 Q-74,-96 -16,-100 Q28,-100 52,-70 Q98,-68 120,-58 Q138,-50 134,-28Z',
+  glass: 'M-6,-94 Q28,-93 48,-68 H-6Z', side: 'M-82,-68 Q-52,-91 -14,-94 V-68Z', eyes: [11, -79, 33, -77], er: 10,
+  mouth: [112, -43], wheels: [[-84, 22], [82, 22]], lamp: [125, -55], shadow: 134, rim: '#d9dde6',
+  deco: () => '<path d="M-140,-47 Q0,-56 140,-45" fill="none" stroke="#d9dde6" stroke-width="4"/><path d="M-140,-33 H140" stroke="#d9dde6" stroke-width="3"/>',
+  over: () => `<path d="M-48,-91 V-68" fill="none" stroke="${INK}" stroke-width="4"/><path d="M108,-36 Q126,-40 138,-33" fill="none" stroke="#d9dde6" stroke-width="7" stroke-linecap="round"/><path d="M-140,-34 Q-134,-40 -124,-38" fill="none" stroke="#d9dde6" stroke-width="7" stroke-linecap="round"/>`,
+};
 const STD = { glass: 'M2,-98 Q44,-96 70,-66 H2Z', side: 'M-50,-68 Q-34,-96 -6,-98 V-68Z', eyes: [20, -80, 45, -78], er: 10.5, mouth: [104, -44], wheels: [[-74, 23], [76, 23]], lamp: [117, -58], shadow: 126 };
 
 let uid = 0;
