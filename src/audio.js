@@ -1,3 +1,4 @@
+import { MORE, pick } from './roster.js';
 // Tiny sound kit: everything is synthesised, so there are no audio files to load.
 let ctx = null;
 let master = null;
@@ -14,6 +15,8 @@ const VOICES = {
   luigi: ['m', 1.4, 1.05], guido: ['m', 1.7, 1.15], flo: ['f', 0.85, 0.88], ramone: ['m', 0.9, 0.9],
   fillmore: ['m', 0.8, 0.78], sarge: ['m', 0.6, 1.05], fritter: ['f', 0.65, 0.9], doc: ['m', 0.55, 0.82], frank: ['m', 0.3, 0.8],
 };
+// Everyone in the big roster gets a voice of their own too: a steady pitch and speed worked out from their id.
+for (const c of MORE) VOICES[c.id] = [c.f ? 'f' : 'm', (c.f ? 0.95 : 0.7) + pick(c.id, 7) * 0.08, 0.9 + pick(c.id + 'r', 4) * 0.05];
 const NARRATOR = ['f', 1.05, 0.92];
 const FEMALE = /Samantha|Ava|Allison|Zoe|Nicky|Joelle|Karen|Serena|Moira|Tessa|Susan|Female|Aria|Jenny|Libby|Sonia|Michelle|Zira|Hazel|Google US English/i;
 const MALE = /Daniel|Alex\b|Aaron|Tom\b|Evan|Nathan|Oliver|Arthur|Gordon|Rishi|Male|Guy\b|Ryan|David|Mark\b|George|Christopher|Eric\b|Brian|Andrew|Liam|William|Thomas/i;

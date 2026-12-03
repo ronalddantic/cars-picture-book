@@ -18,7 +18,7 @@ const scenes = SCENES.map((sc) => {
   const el = document.createElementNS(NS, 'svg');
   el.setAttribute('viewBox', '0 0 1600 900');
   el.classList.add('scene');
-  el.innerHTML = sc.build() + '<g class="sparkles"></g><g class="carlayer"></g>';
+  el.innerHTML = sc.build() + '<g class="sparkles"></g><g class="passers"></g><g class="carlayer"></g>';
   $('book').appendChild(el);
   return el;
 });
@@ -273,6 +273,34 @@ function follow(dt) {
   });
 }
 
+// ---------- Passers-by: every so often somebody else drives across the page ----------
+const passers = [];
+let passIn = 5;
+function passersBy(dt) {
+  passIn -= dt;
+  if (passIn <= 0 && passers.length < 2) {
+    passIn = 7 + Math.random() * 9;
+    const pool = PLAYABLE.filter((c) => !FOLK[c.id] && c.id !== state.spec.id && !passers.some((p) => p.spec.id === c.id));
+    const spec = pool[Math.floor(Math.random() * pool.length)];
+    const dir = Math.random() < 0.5 ? 1 : -1;
+    const el = document.createElementNS(NS, 'g');
+    el.setAttribute('class', 'car driving');
+    el.innerHTML = carSVG(spec);
+    el.querySelector('.num')?.setAttribute('transform', `scale(${dir},1)`);
+    scenes[state.page].querySelector('.passers').appendChild(el);
+    passers.push({ el, spec, dir, page: state.page, x: dir > 0 ? -220 : 1820, speed: 300 + Math.random() * 220 });
+    if (Math.random() < 0.5) setTimeout(() => sfx.honk(), 900);
+  }
+  for (const p of [...passers]) {
+    p.x += p.dir * p.speed * dt;
+    const c = SCENES[p.page].jump; // they take the ramps too
+    const h = jumpHeight(c, p.x);
+    const tilt = (-Math.atan((jumpHeight(c, p.x + 6) - jumpHeight(c, p.x - 6)) / 12) * 180) / Math.PI;
+    p.el.setAttribute('transform', `translate(${p.x.toFixed(1)},${(ROAD_Y - 16 - h * 0.9).toFixed(1)}) rotate(${tilt.toFixed(1)}) scale(${p.dir * 0.9},0.9)`);
+    if (p.x < -240 || p.x > 1840 || p.page !== state.page) { p.el.remove(); passers.splice(passers.indexOf(p), 1); }
+  }
+}
+
 // ---------- Tapping things ----------
 function replay(el, cls) {
   el.classList.remove(cls);
@@ -392,6 +420,7 @@ function frame(now) {
     placeCar();
     camera();
     follow(dt);
+    passersBy(dt);
   }
   requestAnimationFrame(frame);
 }

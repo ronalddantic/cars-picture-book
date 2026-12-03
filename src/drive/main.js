@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { CARS, FOLK, makeCar } from './cars.js';
+import { CARS, FOLK, MORE, makeCar } from './cars.js';
 
-const ALL = [...CARS, ...FOLK]; // everyone can be driven
+const ALL = [...CARS, ...FOLK, ...MORE]; // everyone can be driven
 import { buildWorld, PLACES, BOUNDS, TRACK, SAND_Z, rampHeight } from './world.js';
 import { buildNpcs } from './npcs.js';
 import { buildTower } from './tower.js';
@@ -62,38 +62,40 @@ const state = {
 const input = { up: false, down: false, left: false, right: false };
 
 // ---------- Car picker ----------
-function thumbnails() {
-  const r = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-  r.setSize(380, 240, false);
-  const cam = new THREE.PerspectiveCamera(30, 380 / 240, 0.1, 100);
-  const fit = new THREE.Box3();
-  const mid = new THREE.Vector3();
-  const size = new THREE.Vector3();
-  return ALL.map((spec) => {
-    const s = new THREE.Scene();
-    s.add(new THREE.HemisphereLight(0xffffff, 0x998877, 1.8));
-    const d = new THREE.DirectionalLight(0xffffff, 2);
-    d.position.set(4, 8, 6);
-    const car = makeCar(spec);
-    s.add(d, car);
-    fit.setFromObject(car); // step back far enough to fit big ones like Frank and Miss Fritter
-    fit.getCenter(mid);
-    const k = fit.getSize(size).length() / 8.2;
-    cam.position.set(mid.x + 6.5 * k, mid.y + 2.7 * k, mid.z + 8.5 * k);
-    cam.lookAt(mid);
-    r.render(s, cam);
-    return r.domElement.toDataURL();
-  });
+// Each card's picture is drawn the first time the card is shown (there are a lot of cars).
+let thumbKit = null;
+function thumbnail(spec) {
+  if (!thumbKit) {
+    const r = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    r.setSize(380, 240, false);
+    thumbKit = { r, cam: new THREE.PerspectiveCamera(30, 380 / 240, 0.1, 100), fit: new THREE.Box3(), mid: new THREE.Vector3(), size: new THREE.Vector3() };
+  }
+  const { r, cam, fit, mid, size } = thumbKit;
+  const s = new THREE.Scene();
+  s.add(new THREE.HemisphereLight(0xffffff, 0x998877, 1.8));
+  const d = new THREE.DirectionalLight(0xffffff, 2);
+  d.position.set(4, 8, 6);
+  const car = makeCar(spec);
+  s.add(d, car);
+  fit.setFromObject(car); // step back far enough to fit big ones like Frank and Miss Fritter
+  fit.getCenter(mid);
+  const k = fit.getSize(size).length() / 8.2;
+  cam.position.set(mid.x + 6.5 * k, mid.y + 2.7 * k, mid.z + 8.5 * k);
+  cam.lookAt(mid);
+  r.render(s, cam);
+  return r.domElement.toDataURL();
 }
 
-const thumbs = thumbnails();
-const cards = ALL.map((spec, i) => {
+const cards = ALL.map((spec) => {
   const b = document.createElement('button');
   b.className = 'car-card';
-  b.innerHTML = `<img src="${thumbs[i]}" alt="">${spec.name}${spec.number ? `<small>Number ${spec.number}</small>` : '<small>&nbsp;</small>'}`;
+  b.innerHTML = `<img alt="">${spec.name}${spec.number ? `<small>Number ${spec.number}</small>` : '<small>&nbsp;</small>'}`;
   return $('cars').appendChild(b);
 });
-const picker = setupPicker({ specs: ALL, cards, perPage: () => fitAcross(view.h < 560 ? 130 : 165, 3, 6), onGo: (spec) => start(spec) });
+const picker = setupPicker({
+  specs: ALL, cards, perPage: () => fitAcross(view.h < 560 ? 130 : 165, 3, 6), onGo: (spec) => start(spec),
+  onShow: (i) => { const img = cards[i].firstChild; if (!img.src) img.src = thumbnail(ALL[i]); },
+});
 
 function start(spec) {
   sfx.init();

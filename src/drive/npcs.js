@@ -3,8 +3,11 @@
 //  - DRIVERS: cruise around a route (racers lap the speedway, Mater patrols main street, ...).
 //  - CHASERS: wake up when the player comes close and chase them (Doc, Miss Fritter, Frank).
 //    Being caught is harmless: a bump, a laugh, and a head start to get away again.
+//  - GUESTS: everyone in the big roster (../roster.js) takes turns being out in the world: racing on the
+//    speedway, driving along the roads, or parked by the road and on the beach. There are too many to show
+//    at once, so every few seconds one who is far from the player drives home and somebody new turns up.
 import * as THREE from 'three';
-import { CARS, FOLK, makeCar } from './cars.js';
+import { CARS, FOLK, MORE, makeCar } from './cars.js';
 import { TRACK, label } from './world.js';
 
 export const ARENA = { x: 270, z: 200, r: 46 }; // Thunder Hollow, Miss Fritter's mud ring
@@ -85,6 +88,16 @@ const CHASERS = [
   },
 ];
 
+// Where guests can park: [x, z, heading]. Spots that turn out to be on top of something are skipped.
+const SPOTS = [
+  ...[100, 125, 150, 175].flatMap((x) => [[x, 19, Math.PI], [x, -19, 0], [-x, 19, Math.PI], [-x, -19, 0]]), // beside the main road
+  ...[70, 100, 130, 160, 190].flatMap((z) => [[19, z, -Math.PI / 2], [-19, z, Math.PI / 2]]), // beside the beach road
+  [-120, 305, 0.3], [-95, 318, -0.2], [-65, 300, 0.4], [28, 312, -0.3], [48, 324, 0.2], [112, 312, 0.3], [136, 300, -0.4], // on the beach
+  [-50, 262, 0.2], [60, 262, -0.2], [120, 265, 0.1], [-120, 262, -0.1],
+];
+const RACING = ['stock', 'nextgen', 'gt', 'formula'];
+const hi = (c) => (c.number ? `Hi! I am ${c.name}. I race with number ${c.number.split('').join(' ')}.` : `Hello! I am ${c.name}.`);
+
 const NEAR = 9;
 const FAR = 15;
 const HOP = 0.6;
@@ -115,7 +128,50 @@ export function buildNpcs(scene, world) {
     const [x, z, h] = c.home;
     npcs.push({ ...make(c.id, c.scale), ...c, kind: 'chase', line: c.hello, mode: 'idle', x, z, h, pause: 0, timer: 0, phase: i * 2.1, collider: { x, z, r: c.r } });
   });
+
+  // ---------- Guests ----------
+  const few = matchMedia('(pointer: coarse)').matches; // phones show fewer at once, to stay smooth
+  const racers = MORE.filter((c) => RACING.includes(c.kind) && c.number);
+  const built = new Map(); // id -> car, kept so nobody is built twice
+  const out = new Set(); // who is in the world right now
+  const guests = [];
+  let playerId = null;
+  // Put somebody new in this guest's place.
+  function recast(n) {
+    const free = n.pool.filter((c) => !out.has(c.id) && c.id !== playerId);
+    if (!free.length) return;
+    const spec = free[Math.floor(Math.random() * free.length)];
+    if (n.g) { n.g.visible = false; out.delete(n.id); }
+    let g = built.get(spec.id);
+    if (!g) { g = makeCar(spec); scene.add(g); built.set(spec.id, g); }
+    g.visible = true;
+    out.add(spec.id);
+    Object.assign(n, { id: spec.id, name: spec.name, spec, g, line: hi(spec), near: true, hop: 0 });
+  }
+  const guest = (o, pool) => {
+    const n = { guest: true, pool, active: true, v: 0, hop: 0, phase: guests.length * 1.3, collider: { x: o.x, z: o.z, r: 2.2 }, ...o };
+    recast(n);
+    if (n.g) { guests.push(n); npcs.push(n); }
+  };
+  const driver = (route, speed, at, pool) => {
+    const s = (at % 1) * route.len;
+    const p = route.at(s);
+    guest({ kind: 'drive', route, speed, s, s0: s, x: p.x, z: p.z, h: p.h }, pool);
+  };
+  // More racers on the speedway, sharing the lanes (and the speed) of the five stars so nobody bumps
+  DRIVERS.slice(0, 5).forEach(([, route, speed, at]) => (few ? [0.5] : [0.25, 0.5, 0.75]).forEach((k) => driver(route, speed, at + k, racers)));
+  // Traffic on main street, on the beach road and along the sand
+  (few ? [0.8] : [0.05, 0.55, 0.8]).forEach((k) => driver(DRIVERS[5][1], DRIVERS[5][2], k, MORE));
+  (few ? [0.6] : [0.45, 0.75]).forEach((k) => driver(DRIVERS[6][1], DRIVERS[6][2], k, MORE));
+  const beachRoad = patrol(0, 34, 0, 215, 3.6);
+  (few ? [0, 0.5] : [0, 0.25, 0.5, 0.75]).forEach((k) => driver(beachRoad, 14, k, MORE));
+  // Parked visitors, in whichever spots are clear
+  const clear = ([x, z]) => [...world.colliders, ...npcs.map((n) => n.collider)].every((c) => Math.hypot(c.x - x, c.z - z) > c.r + 4);
+  SPOTS.filter(clear).sort((a, b) => Math.sin(a[0] * 7 + a[1]) - Math.sin(b[0] * 7 + b[1])).slice(0, few ? 7 : 16)
+    .forEach(([x, z, h]) => guest({ kind: 'park', x, z, h, h0: h }, MORE));
+
   for (const n of npcs) world.colliders.push(n.collider);
+  let swapIn = 6;
 
   // Thunder Hollow: a mud ring with a wall of old tires
   const mud = new THREE.Mesh(new THREE.CircleGeometry(ARENA.r + 4, 40), new THREE.MeshStandardMaterial({ color: 0x7a5a3a, roughness: 1 }));
@@ -229,6 +285,8 @@ export function buildNpcs(scene, world) {
   return {
     // The character the player picked must not also be out in the world.
     setPlayer(id) {
+      playerId = id;
+      for (const n of guests) if (n.id === id) recast(n);
       for (const n of npcs) {
         n.active = n.id !== id;
         n.g.visible = n.active;
@@ -243,6 +301,13 @@ export function buildNpcs(scene, world) {
     update(t, dt, player) {
       cooldown -= dt;
       const events = [];
+      // Guests take turns: someone far from the player swaps with somebody new
+      swapIn -= dt;
+      if (swapIn <= 0 && guests.length) {
+        swapIn = 5;
+        const n = guests[Math.floor(Math.random() * guests.length)];
+        if (!player || Math.hypot(n.x - player.x, n.z - player.z) > 150) recast(n);
+      }
       for (const n of npcs) {
         if (!n.active) continue;
         if (n.kind === 'drive') drive(n, dt, player);
@@ -273,7 +338,7 @@ export function buildNpcs(scene, world) {
     },
     // Laps each racer on the speedway has done since the last reset (for the scoring tower).
     standings() {
-      return npcs.filter((n) => n.active && n.route?.race).map((n) => ({ spec: n.spec, laps: (n.s - n.s0) / n.route.len }));
+      return npcs.filter((n) => n.active && n.route?.race && !n.guest).map((n) => ({ spec: n.spec, laps: (n.s - n.s0) / n.route.len }));
     },
     resetLaps() {
       for (const n of npcs) if (n.route) n.s0 = n.s;

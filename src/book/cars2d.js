@@ -1,3 +1,5 @@
+import { MORE } from '../roster.js';
+
 // Side-view cartoon characters. Each has its own body shape, markings and face.
 // Everything is drawn facing right, with (0,0) on the ground under the middle of the car.
 
@@ -27,8 +29,8 @@ export const FOLK = {
   doc: { id: 'doc', name: 'Doc Hudson', color: '#1f3a7a', accent: '#ffd21f', number: '51', eyes: '#2b7fd9' },
 };
 // Everyone you can pick on the cover.
-export const PLAYABLE = [...CARS, ...Object.values(FOLK)];
-export const byId = (id) => CARS.find((c) => c.id === id) || FOLK[id];
+export const PLAYABLE = [...CARS, ...Object.values(FOLK), ...MORE];
+export const byId = (id) => CARS.find((c) => c.id === id) || FOLK[id] || MORE.find((c) => c.id === id);
 
 const INK = '#4a2a1a';
 const ST = `stroke="${INK}" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"`;
@@ -160,6 +162,32 @@ SHAPES.bobby = { // Carbon Cyber: dark carbon with electric blue flashes
   back: (s) => wing(-138, -92, 44, s.accent),
   deco: () => '<path d="M34,-34 L70,-66 H86 L50,-34Z" fill="#2fd4ff"/><path d="M60,-34 L96,-66 H104 L68,-34Z" fill="#8fa3bd"/><path d="M-140,-38 H140" stroke="#2fd4ff" stroke-width="4"/>',
 };
+// Roster cars (see ../roster.js) are drawn from a body style ("kind") and a simple livery in their second colour.
+const LIVERY = {
+  stripe: (s) => `<path d="M-150,-44 H150" stroke="${s.accent}" stroke-width="8"/><path d="M-150,-36 H150" stroke="${s.c3 || '#fff'}" stroke-width="2.5"/>`,
+  flash: (s) => `<path d="M30,-34 L66,-68 H86 L50,-34Z" fill="${s.accent}"/><path d="M60,-34 L96,-68 H104 L68,-34Z" fill="${s.c3 || '#fff'}"/><path d="M-150,-38 H40" stroke="${s.accent}" stroke-width="5"/>`,
+  split: (s) => `<path d="M-150,-150 H-40 L-70,0 H-150Z" fill="${s.accent}"/>`,
+  band: (s) => `<rect x="-150" y="-50" width="300" height="60" fill="${s.accent}"/>`,
+  flag: (s) => `<path d="M-150,-48 H150" stroke="${s.accent}" stroke-width="6"/><path d="M-150,-41 H150" stroke="${s.c3 || '#fff'}" stroke-width="6"/>`,
+  plain: () => '',
+};
+const deco = (s) => (LIVERY[s.livery] || LIVERY.plain)(s);
+const only = (sh, ...keys) => Object.fromEntries(keys.filter((k) => k in sh).map((k) => [k, sh[k]]));
+const BASE = ['body', 'glass', 'side', 'eyes', 'er', 'mouth', 'wheels', 'lamp', 'shadow', 'open', 'white'];
+const KINDS = {
+  stock: { ...STOCK, back: (s) => wing(-138, -92, 44, s.color) },
+  nextgen: { ...only(SHAPES.storm, ...BASE), back: (s) => `<path d="M-124,-56 L-138,-68 L-102,-64Z" fill="${s.accent}" ${ST}/>` },
+  gt: { ...only(SHAPES.lightning, ...BASE), back: (s) => `<path d="M-120,-60 L-136,-80 L-96,-66Z" fill="${s.color}" ${ST}/>` },
+  formula: { ...only(SHAPES.francesco, ...BASE), back: (s) => wing(-138, -106, 52, s.accent, -58) + `<rect x="100" y="-30" width="48" height="10" rx="5" fill="${s.accent}" ${ST}/>` },
+  sedan: only(SHAPES.doc, ...BASE),
+  coupe: { ...only(SHAPES.sally, ...BASE), lashes: false },
+  small: only(SHAPES.luigi, ...BASE),
+  suv: only(SHAPES.sarge, ...BASE),
+  big: only(SHAPES.fritter, ...BASE),
+};
+for (const k in KINDS) KINDS[k].deco = deco;
+const shapeOf = (s) => SHAPES[s.id] || KINDS[s.kind] || SHAPES.lightning;
+
 const STD = { glass: 'M2,-98 Q44,-96 70,-66 H2Z', side: 'M-50,-68 Q-34,-96 -6,-98 V-68Z', eyes: [20, -80, 45, -78], er: 10.5, mouth: [104, -44], wheels: [[-74, 23], [76, 23]], lamp: [117, -58], shadow: 126 };
 
 let uid = 0;
@@ -167,7 +195,7 @@ let uid = 0;
 // A colouring-book version of a car: every part is white until it is painted.
 // Each part is filled from a CSS variable (--p-body, --p-roof, ...) that the colouring game sets on the <svg>.
 export function colorSVG(s) {
-  const sh = { ...STD, ...(SHAPES[s.id] || SHAPES.lightning) };
+  const sh = { ...STD, ...shapeOf(s) };
   const id = 'k' + uid++;
   const part = (name) => `class="part" data-part="${name}" fill="var(--p-${name}, #fff)"`;
   const zone = (name, y, h) => `<rect x="-170" y="${y}" width="340" height="${h}" clip-path="url(#${id}b)" ${part(name)} stroke="${INK}" stroke-width="3"/>`;
@@ -190,11 +218,11 @@ export function colorSVG(s) {
 
 // Options on the spec: plain (no markings, used by the paint game).
 export function carSVG(s) {
-  const sh = { ...STD, ...(SHAPES[s.id] || SHAPES.lightning) };
+  const sh = { ...STD, ...shapeOf(s) };
   const id = 'k' + uid++;
   const [x1, y1, x2, y2] = sh.eyes;
   const r = sh.er;
-  const mood = s.mood || sh.mood || 'happy';
+  const mood = s.mood || sh.mood || (s.lid === 'angry' ? 'angry' : 'happy');
 
   const eye = (x, y, rr) => `<circle cx="${x}" cy="${y}" r="${rr}" fill="${s.eyes}"/><g class="pup"><circle cx="${x + 1.5}" cy="${y}" r="${rr * 0.52}" fill="#111"/><circle cx="${x + 4.5}" cy="${y - 3.5}" r="${rr * 0.24}" fill="#fff"/></g>`;
   const top = Math.min(y1, y2) - r;
@@ -202,7 +230,7 @@ export function carSVG(s) {
   if (mood === 'angry') lid = `<path d="M-140,-160 H160 V${y2 - r * 0.15} L${x1 - r},${y1 - r * 0.95} H-140Z" fill="${s.color}"/>`;
   if (mood === 'sleepy') lid = `<rect x="-140" y="-160" width="300" height="${160 + Math.min(y1, y2) - 1}" fill="${s.color}"/>`;
   const blink = `<rect class="blink" x="-140" y="-160" width="300" height="${160 + Math.max(y1, y2) + r + 3}" fill="${s.color}" style="animation-delay:-${(uid * 1.3) % 5}s"/>`;
-  const lashes = sh.lashes ? `<path d="M${x2 + 3},${y2 - r - 2} l5,-8 M${x2 + 9},${y2 - r + 2} l8,-6" fill="none" stroke="${INK}" stroke-width="3" stroke-linecap="round"/>` : '';
+  const lashes = sh.lashes || s.lid === 'lash' ? `<path d="M${x2 + 3},${y2 - r - 2} l5,-8 M${x2 + 9},${y2 - r + 2} l8,-6" fill="none" stroke="${INK}" stroke-width="3" stroke-linecap="round"/>` : '';
 
   const [mx, my] = sh.mouth;
   const smile = mood === 'angry' ? `M${mx - 12},${my + 1} Q${mx + 2},${my + 5} ${mx + 14},${my - 6}` : `M${mx - 14},${my - 4} Q${mx},${my + 10} ${mx + 14},${my - 6}`;
@@ -216,7 +244,7 @@ export function carSVG(s) {
     <circle r="${wr * 0.5}" fill="${sh.rim || '#e6e6ee'}" stroke="${INK}" stroke-width="3"/>
     <path d="M0,${-wr * 0.42}V${wr * 0.42}M${-wr * 0.42},0H${wr * 0.42}" stroke="${INK}" stroke-width="2.5" stroke-linecap="round"/></g></g>`;
   const number = s.number
-    ? `<g transform="translate(-26,-36)"><g class="num"><text class="t" text-anchor="middle" font-size="30" fill="${s.accent}" stroke="${INK}" stroke-width="1.6" paint-order="stroke">${s.number}</text></g></g>`
+    ? `<g transform="translate(${sh.num || -26},-36)"><g class="num"><text class="t" text-anchor="middle" font-size="30" fill="${s.accent}" stroke="${INK}" stroke-width="1.6" paint-order="stroke">${s.number}</text></g></g>`
     : '';
   const lamp = sh.lamp ? `<circle cx="${sh.lamp[0]}" cy="${sh.lamp[1]}" r="5" fill="#fff6c9" stroke="${INK}" stroke-width="2.5"/>` : '';
   const beamX = Math.max(...sh.wheels.map((w) => w[0])) + 46;

@@ -131,3 +131,8 @@ body.night #menu { background: linear-gradient(rgba(5, 10, 35, .1), rgba(5, 10, 
 @media (max-height: 480px) { #menu h1 { font-size: 30px; } #menu p { font-size: 18px; margin: 2px 0; } #pick-foot { margin-top: 6px; } #go { font-size: 18px; padding: 3px 22px; } .car-card small { display: none; } }
 #pg-dots i { width: 14px; height: 14px; border-radius: 50%; background: rgba(255, 255, 255, .45); cursor: pointer; }
 #pg-dots i.on { background: #ffd21f; }
+#pick-tabs { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-bottom: 6px; }
+#pick-tabs button { display: flex; align-items: center; gap: 6px; border: 4px solid #fff; border-radius: 999px; background: rgba(255, 255, 255, .9); color: #223; font-size: clamp(13px, 1.9vw, 20px); font-weight: 700; padding: 3px 16px; box-shadow: 0 4px 0 rgba(0, 0, 0, .25); }
+#pick-tabs button.on { background: #ffd21f; transform: translateY(3px); box-shadow: 0 1px 0 rgba(0, 0, 0, .25); }
+#pick-tabs b { font-size: 1.2em; }
+@media (max-height: 480px) { #pick-tabs button { font-size: 13px; padding: 1px 12px; border-width: 3px; } #menu p { display: none; } }

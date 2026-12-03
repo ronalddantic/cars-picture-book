@@ -443,3 +443,13 @@ html.short #mini .digit { font-size: calc(12 * var(--vh)); }
 #pg-dots i.on { background: #ffd75a; transform: scale(1.25); }
 #go { border: 5px solid var(--ink); border-radius: 999px; background: #5fd06e; color: var(--ink); font-size: clamp(20px, calc(3 * var(--vw)), 30px); font-weight: 700; padding: 6px 34px; box-shadow: 0 6px 0 var(--ink); }
 #go:active { transform: translateY(4px); box-shadow: 0 2px 0 var(--ink); }
+#pick-tabs { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-bottom: 4px; }
+#pick-tabs button { display: flex; align-items: center; gap: 6px; border: 4px solid var(--ink); border-radius: 999px; background: #fff6e0; color: var(--ink); font-size: clamp(13px, calc(1.9 * var(--vw)), 20px); font-weight: 700; padding: 3px 16px; box-shadow: 0 4px 0 var(--ink); }
+#pick-tabs button.on { background: #ffd75a; transform: translateY(3px); box-shadow: 0 1px 0 var(--ink); }
+#pick-tabs b { font-size: 1.2em; }
+html.short #pick-tabs button { font-size: 13px; padding: 1px 12px; border-width: 3px; }
+html.short #menu p { display: none; }
+html.tiny.tall #pick-tabs span { display: none; }
+
+/* Cars that drive past in the background of a page */
+.passers { pointer-events: none; }

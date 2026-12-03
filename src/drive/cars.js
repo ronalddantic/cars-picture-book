@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { MORE } from '../roster.js';
 
 // Add a new entry here to add a new car to the picker. A new id without its own
 // entry in SHAPES below falls back to the Lightning body shape.
@@ -27,6 +28,9 @@ export const FOLK = [
   { id: 'fritter', name: 'Miss Fritter', color: 0xf2b21f, accent: 0xd81e1e, number: '', eyes: '#7a4a1e', lid: 'angry' },
   { id: 'frank', name: 'Frank', color: 0xb8322a, accent: 0xd9d9de, number: '', eyes: '#7a4a1e', lid: 'angry' },
 ];
+
+// Everyone else: built from a body style and colours (see ../roster.js).
+export { MORE };
 
 export function canvasTex(w, h, draw) {
   const c = document.createElement('canvas');
@@ -198,6 +202,18 @@ const DECALS = {
   },
 };
 
+// Side artwork for roster cars (see ../roster.js): a simple pattern in the car's second colour.
+function livery({ poly, num, spec }) {
+  const a = css(spec.accent);
+  const b = spec.c3 || '#ffffff';
+  if (spec.livery === 'stripe') { poly([[40, 66], [474, 66], [474, 80], [40, 80]], a); poly([[40, 84], [474, 84], [474, 88], [40, 88]], b); }
+  if (spec.livery === 'flash') { poly([[300, 84], [384, 14], [416, 14], [332, 84]], a); poly([[350, 84], [434, 14], [448, 14], [364, 84]], b); poly([[40, 78], [300, 78], [300, 86], [40, 86]], a); }
+  if (spec.livery === 'split') poly([[40, 8], [230, 8], [170, 90], [40, 90]], a);
+  if (spec.livery === 'band') poly([[40, 58], [474, 58], [474, 90], [40, 90]], a);
+  if (spec.livery === 'flag') { poly([[40, 62], [474, 62], [474, 72], [40, 72]], a); poly([[40, 74], [474, 74], [474, 84], [40, 84]], b); }
+  if (spec.number) num(spec.livery === 'flash' ? 200 : 250);
+}
+
 function sideTex(spec, dir) {
   return canvasTex(512, 96, (c, w, h) => {
     const X = (x) => (dir > 0 ? x : w - x);
@@ -218,7 +234,7 @@ function sideTex(spec, dir) {
       c.fillStyle = css(spec.accent);
       c.fillText(spec.number, X(x), h / 2 + 4);
     };
-    DECALS[spec.id]({ c, X, poly, num });
+    (DECALS[spec.id] || livery)({ c, X, poly, num, spec });
   });
 }
 
@@ -551,9 +567,19 @@ const EXTRAS = {
   },
 };
 
+// Roster cars borrow the body of one of the hand-made cars, by kind.
+const KIND_SHAPE = { stock: 'manny', nextgen: 'storm', gt: 'lightning', formula: 'francesco', sedan: 'doc', coupe: 'sally', small: 'luigi', suv: 'sarge', big: 'fritter' };
+const KIND_EXTRAS = {
+  stock: (o) => EXTRAS.manny(o),
+  nextgen: (o) => EXTRAS.storm(o),
+  gt: (o) => EXTRAS.cruz(o),
+  formula: (o) => EXTRAS.francesco(o),
+  coupe: (o) => EXTRAS.sally(o),
+};
+
 // Builds a low-poly car. Front of the car points toward +Z, origin on the ground.
 export function makeCar(spec) {
-  const d = SHAPES[spec.id] || SHAPES.lightning;
+  const d = SHAPES[spec.id] || SHAPES[KIND_SHAPE[spec.kind]] || SHAPES.lightning;
   const g = new THREE.Group();
   const paint = std(spec.color, { roughness: 0.35, metalness: 0.25 });
   const accent = std(spec.accent, { roughness: 0.4 });
@@ -606,7 +632,7 @@ export function makeCar(spec) {
   g.userData.wheels = wheels;
 
   // Side artwork + numbers
-  if (DECALS[spec.id]) {
+  if (DECALS[spec.id] || (spec.livery && spec.livery !== 'plain')) {
     for (const s of [-1, 1]) {
       const [sw, shh, sy] = d.side || [3.4, 0.5, 0.68];
       const p = new THREE.Mesh(new THREE.PlaneGeometry(sw, shh), new THREE.MeshBasicMaterial({ map: sideTex(spec, -s), transparent: true }));
@@ -629,7 +655,7 @@ export function makeCar(spec) {
   if (spec.type === 'formula') box(0.2, 0.2, 0.05, tail, 0, 0.55, rearZ);
   else for (const s of [-1, 1]) box(d.w * 0.19, 0.13, 0.05, tail, s * d.w * 0.31, d.tailY || 0.84, rearZ);
 
-  EXTRAS[spec.id]?.({ g, box, paint, accent, dark, spec });
+  (EXTRAS[spec.id] || KIND_EXTRAS[spec.kind])?.({ g, box, paint, accent, dark, spec });
 
   // Soft blob shadow
   const shadow = new THREE.Mesh(
