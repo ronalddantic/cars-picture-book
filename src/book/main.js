@@ -6,6 +6,7 @@ import { sfx } from '../audio.js';
 import { openTrace, demo } from './trace.js';
 import { openGame, demoGame } from './games.js';
 import { openColor, demoColor } from './color.js';
+import { setupPicker, fitAcross } from '../picker.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const $ = (id) => document.getElementById(id);
@@ -99,18 +100,19 @@ themeButtons.forEach((b) => { b.onclick = () => setNight(!document.body.classLis
 setNight(localStorage.getItem('night') === '1');
 
 // ---------- Cover ----------
-PLAYABLE.forEach((spec) => {
+const cards = PLAYABLE.map((spec) => {
   const b = document.createElement('button');
   b.className = 'car-card';
   b.innerHTML = `<svg viewBox="-152 -146 304 160">${carSVG(spec)}</svg><span class="plate">${spec.name}</span>`;
-  b.onclick = () => start(spec);
-  $('cars').appendChild(b);
+  return $('cars').appendChild(b);
 });
+const picker = setupPicker({ specs: PLAYABLE, cards, perPage: () => fitAcross(150, 3, 6), onGo: (spec) => start(spec) });
 
 function start(spec) {
   sfx.init();
   lockLandscape();
   state.spec = spec;
+  picker.set(spec.id);
   sfx.setCharacter(spec.id); // read things out in a voice that suits this character
   // If you are one of the townsfolk, the one standing on the page steps out (no twins!)
   document.querySelectorAll('.gone').forEach((el) => el.classList.remove('gone'));

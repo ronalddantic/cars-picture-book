@@ -6,6 +6,7 @@ import { buildWorld, PLACES, BOUNDS, TRACK, SAND_Z, rampHeight } from './world.j
 import { buildNpcs } from './npcs.js';
 import { buildTower } from './tower.js';
 import { sfx } from '../audio.js';
+import { setupPicker, fitAcross } from '../picker.js';
 import { view, onLayout, lockLandscape, toApp } from '../book/view.js'; // phones always play sideways
 
 const $ = (id) => document.getElementById(id);
@@ -86,36 +87,20 @@ function thumbnails() {
 }
 
 const thumbs = thumbnails();
-ALL.forEach((spec, i) => {
+const cards = ALL.map((spec, i) => {
   const b = document.createElement('button');
   b.className = 'car-card';
   b.innerHTML = `<img src="${thumbs[i]}" alt="">${spec.name}${spec.number ? `<small>Number ${spec.number}</small>` : '<small>&nbsp;</small>'}`;
-  b.onclick = () => start(spec);
-  $('cars').appendChild(b);
+  return $('cars').appendChild(b);
 });
-
-// When the screen is too small to show everyone, the picker gets pages (◀ ▶).
-let pickPage = 0;
-function layoutPicker() {
-  const per = view.h < 560 ? Math.max(3, Math.min(6, Math.floor((view.w - 130) / 124))) : view.w < 900 ? 9 : ALL.length;
-  const pages = Math.ceil(ALL.length / per);
-  pickPage = Math.max(0, Math.min(pages - 1, pickPage));
-  [...$('cars').children].forEach((b, i) => { b.hidden = Math.floor(i / per) !== pickPage; });
-  $('pg-prev').style.visibility = pickPage > 0 ? 'visible' : 'hidden';
-  $('pg-next').style.visibility = pickPage < pages - 1 ? 'visible' : 'hidden';
-  $('pg-prev').hidden = $('pg-next').hidden = pages < 2;
-  $('pg-dots').innerHTML = pages < 2 ? '' : Array.from({ length: pages }, (_, i) => `<i class="${i === pickPage ? 'on' : ''}"></i>`).join('');
-}
-$('pg-prev').onclick = () => { pickPage--; sfx.pop(); layoutPicker(); };
-$('pg-next').onclick = () => { pickPage++; sfx.pop(); layoutPicker(); };
-onLayout(layoutPicker);
-layoutPicker();
+const picker = setupPicker({ specs: ALL, cards, perPage: () => fitAcross(view.h < 560 ? 130 : 165, 3, 6), onGo: (spec) => start(spec) });
 
 function start(spec) {
   sfx.init();
   lockLandscape();
   if (state.car) scene.remove(state.car);
   state.spec = spec;
+  picker.set(spec.id);
   sfx.setCharacter(spec.id);
   state.car = makeCar(spec);
   state.car.rotation.order = 'YXZ'; // turn first, then tip the nose up or down

@@ -8,6 +8,8 @@ export const CARS = [
   { id: 'cruz', name: 'Cruz Ramirez', color: '#ffc917', accent: '#ffffff', number: '51', eyes: '#7a4a1e' },
   { id: 'king', name: 'The King', color: '#2aa7e0', accent: '#ffffff', number: '43', eyes: '#2b5fa8' },
   { id: 'chick', name: 'Chick Hicks', color: '#3aa845', accent: '#ffe24a', number: '86', eyes: '#3d8a8a' },
+  { id: 'manny', name: 'Manny Flywheel', color: '#7a3fc9', accent: '#ffffff', number: '68', eyes: '#4c9a3a' },
+  { id: 'bobby', name: 'Bobby Roadtesta', color: '#2b2e3a', accent: '#2fd4ff', number: '67', eyes: '#2b7fd9' },
   { id: 'francesco', name: 'Francesco Bernoulli', color: '#e0342b', accent: '#ffd21f', number: '1', eyes: '#7a4a1e' },
   { id: 'mater', name: 'Mater', color: '#a06a3a', accent: '#5fb4a8', number: '', eyes: '#4c9a3a' },
   { id: 'sally', name: 'Sally', color: '#8cc4ee', accent: '#ffffff', number: '', eyes: '#2b7fd9' },
@@ -142,6 +144,21 @@ SHAPES.doc = { // 1951 Hudson Hornet: long, low and round, with a fastback roof 
   mouth: [112, -43], wheels: [[-84, 22], [82, 22]], lamp: [125, -55], shadow: 134, rim: '#d9dde6',
   deco: () => '<path d="M-140,-47 Q0,-56 140,-45" fill="none" stroke="#d9dde6" stroke-width="4"/><path d="M-140,-33 H140" stroke="#d9dde6" stroke-width="3"/>',
   over: () => `<path d="M-48,-91 V-68" fill="none" stroke="${INK}" stroke-width="4"/><path d="M108,-36 Q126,-40 138,-33" fill="none" stroke="#d9dde6" stroke-width="7" stroke-linecap="round"/><path d="M-140,-34 Q-134,-40 -124,-38" fill="none" stroke="#d9dde6" stroke-width="7" stroke-linecap="round"/>`,
+};
+// Classic stock cars: boxy body, flat roof and a spoiler on the back.
+const STOCK = {
+  body: 'M-126,-30 L-130,-60 L-70,-66 L-48,-100 L24,-100 L66,-68 L116,-62 L130,-48 L126,-30Z',
+  glass: 'M0,-94 H22 L60,-67 H0Z', side: 'M-54,-68 L-38,-94 H-8 V-68Z', eyes: [16, -79, 39, -77], er: 9.5,
+};
+SHAPES.manny = { // N2O Cola: purple with green pinstripes
+  ...STOCK, rim: '#7ee03a',
+  back: (s) => wing(-138, -92, 44, s.color),
+  deco: () => '<path d="M-140,-56 H140" stroke="#7ee03a" stroke-width="4"/><path d="M-140,-40 L140,-46" stroke="#7ee03a" stroke-width="5"/><path d="M-140,-34 L140,-40" stroke="#fff" stroke-width="2.5"/><rect x="40" y="-58" width="34" height="11" rx="3" fill="#7ee03a"/>',
+};
+SHAPES.bobby = { // Carbon Cyber: dark carbon with electric blue flashes
+  ...STOCK, rim: '#2fd4ff',
+  back: (s) => wing(-138, -92, 44, s.accent),
+  deco: () => '<path d="M34,-34 L70,-66 H86 L50,-34Z" fill="#2fd4ff"/><path d="M60,-34 L96,-66 H104 L68,-34Z" fill="#8fa3bd"/><path d="M-140,-38 H140" stroke="#2fd4ff" stroke-width="4"/>',
 };
 const STD = { glass: 'M2,-98 Q44,-96 70,-66 H2Z', side: 'M-50,-68 Q-34,-96 -6,-98 V-68Z', eyes: [20, -80, 45, -78], er: 10.5, mouth: [104, -44], wheels: [[-74, 23], [76, 23]], lamp: [117, -58], shadow: 126 };
 

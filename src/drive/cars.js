@@ -8,6 +8,8 @@ export const CARS = [
   { id: 'cruz', name: 'Cruz Ramirez', color: 0xffc917, accent: 0x1565d8, number: '51', eyes: '#7a4a1e', type: 'racer' },
   { id: 'king', name: 'The King', color: 0x2aa7e0, accent: 0xffd21f, number: '43', eyes: '#2b5fa8', type: 'racer', lid: 'calm' },
   { id: 'chick', name: 'Chick Hicks', color: 0x3aa845, accent: 0xffe24a, number: '86', eyes: '#3d8a8a', type: 'racer', lid: 'angry' },
+  { id: 'manny', name: 'Manny Flywheel', color: 0x6a2fb8, accent: 0xffffff, number: '68', eyes: '#4c9a3a', type: 'racer' },
+  { id: 'bobby', name: 'Bobby Roadtesta', color: 0x23252e, accent: 0x2fd4ff, number: '67', eyes: '#2b7fd9', type: 'racer' },
   { id: 'francesco', name: 'Francesco Bernoulli', color: 0xd81e1e, accent: 0xffffff, number: '1', eyes: '#7a4a1e', type: 'formula' },
   { id: 'mater', name: 'Mater', color: 0x8a5a2b, accent: 0x5fb4a8, number: '', eyes: '#4c9a3a', type: 'truck', lid: 'wide' },
   { id: 'sally', name: 'Sally', color: 0x7fb8e6, accent: 0xffffff, number: '', eyes: '#2b7fd9', type: 'coupe', lid: 'lash' },
@@ -147,6 +149,19 @@ const DECALS = {
     [[70, '#ffffff'], [330, '#e0483e'], [372, '#ffffff'], [414, '#2b6cff']].forEach(([x, f]) => poly([[x, 14], [x + 34, 14], [x + 34, 34], [x, 34]], f));
     num(240);
   },
+  manny({ poly, num }) { // N2O Cola: purple with green pinstripes
+    poly([[40, 20], [474, 20], [474, 25], [40, 25]], '#7ee03a');
+    poly([[40, 72], [474, 60], [474, 66], [40, 78]], '#7ee03a');
+    poly([[40, 82], [474, 70], [474, 73], [40, 85]], '#ffffff');
+    poly([[330, 30], [420, 30], [410, 50], [320, 50]], '#7ee03a');
+    num(240);
+  },
+  bobby({ poly, num }) { // Carbon Cyber: dark carbon with electric blue flashes
+    poly([[40, 78], [474, 78], [474, 86], [40, 86]], '#2fd4ff');
+    poly([[300, 70], [380, 18], [404, 18], [324, 70]], '#2fd4ff');
+    poly([[346, 70], [426, 18], [438, 18], [358, 70]], '#8fa3bd');
+    num(200);
+  },
   mater({ c, X, poly }) {
     c.fillStyle = '#5e3716';
     [[90, 40, 26], [150, 70, 16], [300, 30, 20], [380, 66, 24], [440, 30, 14], [230, 76, 12]].forEach(([x, y, r]) => { c.beginPath(); c.arc(X(x), y, r, 0, Math.PI * 2); c.fill(); });
@@ -239,6 +254,18 @@ const SHAPES = {
     body: [[-2.2, 0.38], [2.2, 0.38], [2.25, 1.02], [0.85, 1.12], [-2.2, 1.18]],
     cab: { w: 1.6, pts: [[0.85, 1.1], [0.4, 1.72], [-0.75, 1.72], [-1.5, 1.16]] },
     mouth: [2.27, 0.7, 1.75, 0.62], rim: 0xd9d9de,
+  },
+  manny: { // classic stock car
+    w: 1.95, bevel: 0.07,
+    body: [[-2.2, 0.38], [2.2, 0.38], [2.28, 0.98], [0.9, 1.12], [-2.2, 1.16]],
+    cab: { w: 1.6, pts: [[0.9, 1.1], [0.35, 1.72], [-0.7, 1.72], [-1.55, 1.14]] },
+    mouth: [2.3, 0.7, 1.5, 0.5], rim: 0x7ee03a,
+  },
+  bobby: {
+    w: 1.95, bevel: 0.05,
+    body: [[-2.25, 0.38], [2.2, 0.38], [2.3, 0.96], [0.95, 1.1], [-2.25, 1.16]],
+    cab: { w: 1.6, pts: [[0.95, 1.08], [0.4, 1.7], [-0.7, 1.7], [-1.6, 1.14]] },
+    mouth: [2.32, 0.7, 1.5, 0.5], rim: 0x2fd4ff,
   },
   francesco: {
     w: 1.05, bevel: 0.06,
@@ -376,6 +403,13 @@ const EXTRAS = {
   chick({ box, paint, accent }) {
     box(1.84, 0.34, 0.08, paint, 0, 1.34, -2.16);
     box(1.84, 0.06, 0.09, accent, 0, 1.5, -2.16);
+  },
+  manny({ box, paint }) {
+    box(1.84, 0.3, 0.08, paint, 0, 1.3, -2.16); // stock-car spoiler
+  },
+  bobby({ box, paint, accent }) {
+    box(1.84, 0.3, 0.08, paint, 0, 1.3, -2.2);
+    box(1.84, 0.05, 0.09, accent, 0, 1.46, -2.2);
   },
   sally({ g }) {
     const lamp = std(0xfff6c9, { roughness: 0.2 });

@@ -10,7 +10,7 @@ let muted = false;
 // (These are the device's own voices, so they hint at the character; they are not the movie voices.)
 const VOICES = {
   lightning: ['m', 1.15, 1.0], storm: ['m', 0.8, 0.95], cruz: ['f', 1.2, 1.0], king: ['m', 0.7, 0.85],
-  chick: ['m', 1.3, 1.08], francesco: ['m', 1.05, 1.0], mater: ['m', 0.75, 0.84], sally: ['f', 1.0, 0.92],
+  chick: ['m', 1.3, 1.08], manny: ['m', 1.0, 1.0], bobby: ['m', 0.9, 0.98], francesco: ['m', 1.05, 1.0], mater: ['m', 0.75, 0.84], sally: ['f', 1.0, 0.92],
   luigi: ['m', 1.4, 1.05], guido: ['m', 1.7, 1.15], flo: ['f', 0.85, 0.88], ramone: ['m', 0.9, 0.9],
   fillmore: ['m', 0.8, 0.78], sarge: ['m', 0.6, 1.05], fritter: ['f', 0.65, 0.9], doc: ['m', 0.55, 0.82], frank: ['m', 0.3, 0.8],
 };
