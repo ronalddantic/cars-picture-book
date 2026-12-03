@@ -1,0 +1,312 @@
+import * as THREE from 'three';
+import { CARS, makeCar } from './cars.js';
+import { buildWorld, PLACES, BOUNDS, TRACK, SAND_Z } from './world.js';
+import { sfx } from '../audio.js';
+
+const $ = (id) => document.getElementById(id);
+const isTouch = matchMedia('(pointer: coarse)').matches;
+
+// ---------- Renderer / scene ----------
+const renderer = new THREE.WebGLRenderer({ canvas: $('game'), antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(60, 1, 0.5, 1600);
+function resize() {
+  renderer.setSize(innerWidth, innerHeight, false);
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize);
+resize();
+
+const world = buildWorld(scene);
+
+// ---------- Day / night ----------
+let night = localStorage.getItem('night') === '1';
+const headlights = new THREE.PointLight(0xfff3c4, 0, 45, 1.5);
+headlights.position.set(0, 1.6, 5);
+function setNight(v) {
+  night = v;
+  localStorage.setItem('night', v ? '1' : '0');
+  world.setNight(v);
+  headlights.intensity = v ? 120 : 0;
+  document.body.classList.toggle('night', v);
+  $('day').classList.toggle('on', !v);
+  $('night').classList.toggle('on', v);
+}
+$('day').onclick = () => setNight(false);
+$('night').onclick = () => setNight(true);
+setNight(night);
+
+// ---------- Game state ----------
+const MAX_SPEED = 42;
+const state = {
+  mode: 'menu', // 'menu' | 'drive'
+  car: null,
+  spec: null,
+  x: 0, z: 0, heading: 0, speed: 0,
+  zone: null,
+  starsFound: 0,
+  laps: 0,
+  passedBackStraight: false,
+};
+const input = { up: false, down: false, left: false, right: false };
+
+// ---------- Car picker ----------
+function thumbnails() {
+  const r = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  r.setSize(380, 240, false);
+  const cam = new THREE.PerspectiveCamera(30, 380 / 240, 0.1, 100);
+  cam.position.set(6.5, 3.6, 8.5);
+  cam.lookAt(0, 0.9, 0);
+  return CARS.map((spec) => {
+    const s = new THREE.Scene();
+    s.add(new THREE.HemisphereLight(0xffffff, 0x998877, 1.8));
+    const d = new THREE.DirectionalLight(0xffffff, 2);
+    d.position.set(4, 8, 6);
+    s.add(d, makeCar(spec));
+    r.render(s, cam);
+    return r.domElement.toDataURL();
+  });
+}
+
+const thumbs = thumbnails();
+CARS.forEach((spec, i) => {
+  const b = document.createElement('button');
+  b.className = 'car-card';
+  b.innerHTML = `<img src="${thumbs[i]}" alt="">${spec.name}${spec.number ? `<small>Number ${spec.number}</small>` : '<small>&nbsp;</small>'}`;
+  b.onclick = () => start(spec);
+  $('cars').appendChild(b);
+});
+
+function start(spec) {
+  sfx.init();
+  if (state.car) scene.remove(state.car);
+  state.spec = spec;
+  state.car = makeCar(spec);
+  state.car.add(headlights);
+  scene.add(state.car);
+  state.mode = 'drive';
+  state.zone = null;
+  teleport(PLACES[0], true);
+  $('menu').classList.add('hidden');
+  $('hud').classList.remove('hidden');
+  const how = isTouch ? 'Press the green button to go!' : 'Use the arrow keys to drive. Press space to honk!';
+  $('hint').textContent = '⬆️⬇️⬅️➡️ drive   ·   SPACE honk   ·   find the ⭐ stars';
+  $('hint').style.opacity = 1;
+  setTimeout(() => { $('hint').style.opacity = 0; }, 9000);
+  setTimeout(() => sfx.speak(`Hi ${spec.name}! Welcome to Radiator Springs! ${how}`), 200);
+  state.zone = PLACES[0];
+  showBanner(`${PLACES[0].emoji} ${PLACES[0].name}`);
+}
+
+function teleport(place, silent = false) {
+  state.x = place.spawn.x;
+  state.z = place.spawn.z;
+  state.heading = place.spawn.h;
+  state.speed = 0;
+  state.passedBackStraight = false;
+  placeCar();
+  snapCamera();
+  if (!silent) state.zone = null; // re-announce the place
+}
+
+// ---------- HUD ----------
+PLACES.forEach((p) => {
+  const b = document.createElement('button');
+  b.innerHTML = `${p.emoji}<span class="label">${p.name}</span>`;
+  b.onclick = () => teleport(p);
+  $('places').appendChild(b);
+});
+$('change').onclick = () => {
+  state.mode = 'menu';
+  sfx.engine(-1);
+  $('menu').classList.remove('hidden');
+  $('hud').classList.add('hidden');
+};
+$('mute').onclick = () => {
+  sfx.setMuted(!sfx.muted);
+  $('mute').textContent = sfx.muted ? '🔇' : '🔊';
+};
+
+let bannerTimer, cardTimer;
+function showBanner(text) {
+  $('banner').textContent = text;
+  $('banner').classList.add('show');
+  clearTimeout(bannerTimer);
+  bannerTimer = setTimeout(() => $('banner').classList.remove('show'), 3500);
+}
+function showCard(emoji, text) {
+  $('card-emoji').textContent = emoji;
+  $('card-text').textContent = text;
+  $('card').classList.add('show');
+  clearTimeout(cardTimer);
+  cardTimer = setTimeout(() => $('card').classList.remove('show'), 8000);
+}
+
+// ---------- Input ----------
+const KEYS = {
+  ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down',
+  ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
+};
+addEventListener('keydown', (e) => {
+  if (state.mode !== 'drive') return;
+  if (KEYS[e.code]) { input[KEYS[e.code]] = true; e.preventDefault(); }
+  if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) honk(); }
+});
+addEventListener('keyup', (e) => { if (KEYS[e.code]) input[KEYS[e.code]] = false; });
+addEventListener('blur', () => { for (const k in input) input[k] = false; });
+document.querySelectorAll('.pad button').forEach((b) => {
+  const key = b.dataset.key;
+  const set = (v) => (e) => { e.preventDefault(); input[key] = v; b.classList.toggle('on', v); };
+  b.addEventListener('pointerdown', set(true));
+  for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(ev, set(false));
+});
+$('honk').addEventListener('pointerdown', (e) => { e.preventDefault(); honk(); });
+addEventListener('contextmenu', (e) => e.preventDefault());
+
+function honk() {
+  sfx.honk();
+  const now = clock.elapsedTime;
+  let tipped = 0;
+  for (const tr of world.tractors) {
+    if (now > tr.until && Math.hypot(tr.x - state.x, tr.z - state.z) < 28) {
+      tr.until = now + 4;
+      tipped++;
+    }
+  }
+  if (tipped) {
+    setTimeout(() => sfx.moo(), 250);
+    showBanner(tipped > 1 ? `🚜 ${tipped} tractors tipped! Moooo!` : '🚜 Tractor tipped! Moooo!');
+  }
+}
+
+// ---------- Driving ----------
+const fwd = new THREE.Vector3();
+const camTarget = new THREE.Vector3();
+const lookAt = new THREE.Vector3();
+
+function placeCar() {
+  state.car.position.set(state.x, 0, state.z);
+  state.car.rotation.y = state.heading;
+}
+function cameraGoal() {
+  fwd.set(Math.sin(state.heading), 0, Math.cos(state.heading));
+  camTarget.set(state.x - fwd.x * 13, 6.5, state.z - fwd.z * 13);
+  lookAt.set(state.x + fwd.x * 5, 1.6, state.z + fwd.z * 5);
+}
+function snapCamera() {
+  cameraGoal();
+  camera.position.copy(camTarget);
+  camera.lookAt(lookAt);
+}
+
+function drive(dt, t) {
+  const gas = (input.up ? 1 : 0) - (input.down ? 1 : 0);
+  const steer = (input.left ? 1 : 0) - (input.right ? 1 : 0);
+  const onSand = state.z > SAND_Z;
+  const top = onSand ? 24 : MAX_SPEED;
+
+  if (gas) {
+    const braking = Math.sign(gas) !== Math.sign(state.speed) && state.speed !== 0;
+    state.speed += gas * (braking ? 55 : 22) * dt;
+  } else {
+    state.speed -= Math.sign(state.speed) * Math.min(Math.abs(state.speed), 14 * dt);
+  }
+  if (state.speed > top) state.speed = Math.max(top, state.speed - 40 * dt);
+  state.speed = Math.max(-14, state.speed);
+
+  state.heading += steer * 2.1 * dt * THREE.MathUtils.clamp(state.speed / 9, -1, 1);
+  const prevX = state.x;
+  state.x += Math.sin(state.heading) * state.speed * dt;
+  state.z += Math.cos(state.heading) * state.speed * dt;
+
+  // World edges
+  const cx = THREE.MathUtils.clamp(state.x, BOUNDS.minX, BOUNDS.maxX);
+  const cz = THREE.MathUtils.clamp(state.z, BOUNDS.minZ, BOUNDS.maxZ);
+  if (cx !== state.x || cz !== state.z) { state.x = cx; state.z = cz; state.speed *= 0.9; }
+
+  // Bump into things (gently)
+  for (const c of world.colliders) {
+    const dx = state.x - c.x;
+    const dz = state.z - c.z;
+    const min = c.r + 1.6;
+    const d2 = dx * dx + dz * dz;
+    if (d2 < min * min) {
+      const d = Math.sqrt(d2) || 0.001;
+      state.x = c.x + (dx / d) * min;
+      state.z = c.z + (dz / d) * min;
+      state.speed *= 0.92;
+    }
+  }
+
+  placeCar();
+  state.car.rotation.z = -steer * state.speed * 0.0022;
+  state.car.position.y = onSand ? Math.sin(t * 18) * 0.03 * Math.abs(state.speed) / 24 : 0;
+  for (const w of state.car.userData.wheels) w.rotation.x += (state.speed * dt) / 0.5;
+  sfx.engine(Math.abs(state.speed) / MAX_SPEED);
+
+  // Stars
+  for (const s of world.stars) {
+    if (!s.taken && Math.hypot(s.x - state.x, s.z - state.z) < 4.5) {
+      s.taken = true;
+      s.mesh.visible = false;
+      state.starsFound++;
+      $('stars').textContent = `⭐ ${state.starsFound} / ${world.stars.length}`;
+      sfx.chime();
+      showCard(s.fact.emoji, s.fact.text);
+      const all = state.starsFound === world.stars.length ? ' Wow! You found every star! Ka-chow!' : '';
+      setTimeout(() => sfx.speak(s.fact.text + all), 450);
+    }
+  }
+
+  // Laps: cross the back straight, then the start line
+  const dzT = state.z - TRACK.z;
+  const crossed = (prevX - TRACK.x) * (state.x - TRACK.x) < 0;
+  if (crossed && Math.abs(dzT) > TRACK.inner && Math.abs(dzT) < TRACK.outer) {
+    if (dzT < 0) state.passedBackStraight = true;
+    else if (state.passedBackStraight) {
+      state.passedBackStraight = false;
+      state.laps++;
+      sfx.chime();
+      showBanner(`🏁 Lap ${state.laps}!`);
+      sfx.speak(`Lap ${state.laps}!`);
+    }
+  }
+
+  // Which place are we in?
+  const zone = PLACES.find((p) => Math.hypot(p.x - state.x, p.z - state.z) < p.r) || null;
+  if (zone && zone !== state.zone) {
+    showBanner(`${zone.emoji} ${zone.name}`);
+    sfx.speak(zone.say);
+  }
+  if (zone) state.zone = zone;
+
+  // Chase camera
+  cameraGoal();
+  camera.position.lerp(camTarget, 1 - Math.exp(-4 * dt));
+  camera.lookAt(lookAt);
+}
+
+// ---------- Main loop ----------
+const clock = new THREE.Clock();
+$('stars').textContent = `⭐ 0 / ${world.stars.length}`;
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(clock.getDelta(), 0.05);
+  const t = clock.elapsedTime;
+  world.update(t, dt);
+  if (state.mode === 'drive') {
+    drive(dt, t);
+  } else {
+    // Slow fly-around of Radiator Springs behind the car picker
+    camera.position.set(Math.sin(t * 0.12) * 95, 42, Math.cos(t * 0.12) * 95);
+    camera.lookAt(0, 4, 0);
+  }
+  renderer.render(scene, camera);
+});
+
+// Shortcuts for testing: /?car=storm&night=1 jumps straight into driving at night.
+const params = new URLSearchParams(location.search);
+if (params.has('night')) setNight(params.get('night') === '1');
+const auto = CARS.find((c) => c.id === params.get('car'));
+if (auto) start(auto);

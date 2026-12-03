@@ -1,0 +1,106 @@
+* { box-sizing: border-box; }
+html, body {
+  margin: 0; height: 100%; overflow: hidden; background: #8fd3ff;
+  font-family: ui-rounded, "Arial Rounded MT Bold", "Trebuchet MS", system-ui, sans-serif;
+  touch-action: none; user-select: none; -webkit-user-select: none;
+}
+#game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+.hidden { display: none !important; }
+button { font-family: inherit; cursor: pointer; }
+
+/* ---------- Car picker ---------- */
+#menu {
+  position: fixed; inset: 0; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 8px; padding: 16px;
+  background: linear-gradient(rgba(20, 30, 60, .15), rgba(20, 30, 60, .55));
+  color: #fff; text-align: center; overflow-y: auto;
+}
+#menu h1 {
+  margin: 0; font-size: clamp(32px, 7vw, 72px); line-height: 1;
+  color: #ffd21f; text-shadow: 0 4px 0 #c0271d, 0 8px 18px rgba(0, 0, 0, .45);
+  letter-spacing: 1px;
+}
+#menu h1 span { display: block; color: #fff; font-size: .55em; margin-top: 6px; }
+#menu p { font-size: clamp(20px, 3.5vw, 34px); margin: 8px 0; text-shadow: 0 2px 6px rgba(0, 0, 0, .5); }
+#cars { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; max-width: 900px; }
+.car-card {
+  width: 190px; padding: 8px 8px 12px; border: 4px solid #fff; border-radius: 22px;
+  background: rgba(255, 255, 255, .92); color: #223; font-size: 20px; font-weight: 700;
+  box-shadow: 0 8px 0 rgba(0, 0, 0, .25); transition: transform .12s;
+}
+.car-card:hover, .car-card:active { transform: translateY(-6px) scale(1.04); }
+.car-card img { width: 100%; display: block; }
+.car-card small { display: block; font-size: 14px; font-weight: 600; opacity: .7; }
+
+/* ---------- HUD ---------- */
+#hud { position: fixed; inset: 0; pointer-events: none; }
+#hud button, #hud .pad { pointer-events: auto; }
+#top { display: flex; justify-content: space-between; align-items: flex-start; padding: 10px; gap: 8px; }
+#places { display: flex; gap: 8px; flex-wrap: wrap; }
+#places button, #right button, #stars {
+  border: 3px solid #fff; border-radius: 16px; background: rgba(255, 255, 255, .9);
+  font-size: 18px; font-weight: 700; padding: 8px 12px; color: #223;
+  box-shadow: 0 4px 0 rgba(0, 0, 0, .2);
+}
+#places button .label { margin-left: 6px; }
+#right { display: flex; gap: 8px; align-items: center; }
+#stars { background: #fff6c9; }
+
+#banner {
+  position: absolute; top: 18%; left: 50%; transform: translate(-50%, -20px);
+  font-size: clamp(28px, 6vw, 64px); font-weight: 800; color: #fff; white-space: nowrap;
+  text-shadow: 0 4px 0 #c0271d, 0 8px 18px rgba(0, 0, 0, .5);
+  opacity: 0; transition: opacity .5s, transform .5s;
+}
+#banner.show { opacity: 1; transform: translate(-50%, 0); }
+
+#card {
+  position: absolute; left: 50%; bottom: 150px; transform: translate(-50%, 30px) scale(.9);
+  width: min(560px, 90vw); display: flex; align-items: center; gap: 16px;
+  background: #fff; border: 5px solid #ffd21f; border-radius: 26px; padding: 14px 20px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .35); opacity: 0; transition: all .35s;
+}
+#card.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
+#card-emoji { font-size: 56px; }
+#card-text { font-size: clamp(18px, 2.6vw, 26px); font-weight: 700; color: #223; line-height: 1.25; }
+
+#hint {
+  position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%);
+  background: rgba(0, 0, 0, .45); color: #fff; padding: 8px 16px; border-radius: 14px;
+  font-size: 16px; font-weight: 600; transition: opacity 1s;
+}
+
+/* ---------- Touch controls ---------- */
+.pad { position: absolute; bottom: 22px; display: none; gap: 14px; align-items: flex-end; }
+#pad-left { left: 22px; }
+#pad-right { right: 22px; }
+.pad button {
+  width: 92px; height: 92px; border-radius: 50%; border: 5px solid #fff;
+  background: rgba(40, 60, 110, .75); color: #fff; font-size: 34px; font-weight: 800;
+}
+.pad button.go { width: 112px; height: 112px; background: #2fbf4a; font-size: 30px; }
+.pad button.small { width: 76px; height: 76px; font-size: 16px; background: rgba(190, 60, 50, .85); }
+.pad button.on { filter: brightness(1.35); transform: scale(.94); }
+#honk {
+  position: absolute; right: 22px; bottom: 22px; width: 76px; height: 76px; border-radius: 50%;
+  border: 5px solid #fff; background: #ffb41f; font-size: 32px;
+}
+@media (pointer: coarse) {
+  .pad { display: flex; }
+  #honk { bottom: 150px; right: 40px; }
+  #hint { display: none; }
+  #places button .label { display: none; }
+  #card { bottom: 170px; }
+}
+
+/* ---------- Day / night switch ---------- */
+#daynight {
+  position: fixed; left: 14px; bottom: 14px; display: flex; gap: 4px; padding: 5px;
+  background: #fff; border: 3px solid #4a2a1a; border-radius: 999px; box-shadow: 0 4px 0 rgba(0, 0, 0, .25);
+}
+#daynight button { border: 0; background: none; border-radius: 999px; padding: 8px 14px; font-size: 16px; font-weight: 700; color: #4a2a1a; }
+#daynight button.on { background: #4a2a1a; color: #fff; }
+body.night #menu { background: linear-gradient(rgba(5, 10, 35, .1), rgba(5, 10, 35, .5)); }
+@media (pointer: coarse) { #daynight { bottom: auto; top: 64px; left: 10px; } }
+
+#to-book { pointer-events: auto; text-decoration: none; border: 3px solid #fff; border-radius: 16px; background: rgba(255, 255, 255, .9); font-size: 18px; padding: 8px 12px; box-shadow: 0 4px 0 rgba(0, 0, 0, .2); }

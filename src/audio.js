@@ -1,0 +1,102 @@
+// Tiny sound kit: everything is synthesised, so there are no audio files to load.
+let ctx = null;
+let master = null;
+let engineOsc = null;
+let engineGain = null;
+let muted = false;
+
+function tone({ type = 'sine', from, to = from, dur = 0.3, vol = 0.2, delay = 0 }) {
+  if (!ctx) return;
+  const t = ctx.currentTime + delay;
+  const o = ctx.createOscillator();
+  const g = ctx.createGain();
+  o.type = type;
+  o.frequency.setValueAtTime(from, t);
+  o.frequency.linearRampToValueAtTime(to, t + dur);
+  g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(vol, t + 0.02);
+  g.gain.linearRampToValueAtTime(0, t + dur);
+  o.connect(g).connect(master);
+  o.start(t);
+  o.stop(t + dur + 0.05);
+}
+
+function noise({ dur = 0.5, vol = 0.2, from = 800, to = 800, q = 1 }) {
+  if (!ctx) return;
+  const t = ctx.currentTime;
+  const buf = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * dur), ctx.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  const src = ctx.createBufferSource();
+  src.buffer = buf;
+  const f = ctx.createBiquadFilter();
+  f.type = 'bandpass';
+  f.Q.value = q;
+  f.frequency.setValueAtTime(from, t);
+  f.frequency.linearRampToValueAtTime(to, t + dur);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(vol, t + dur * 0.2);
+  g.gain.linearRampToValueAtTime(0, t + dur);
+  src.connect(f).connect(g).connect(master);
+  src.start(t);
+}
+
+export const sfx = {
+  pop() { tone({ from: 500, to: 900, dur: 0.12, vol: 0.2 }); },
+  boing() { tone({ type: 'triangle', from: 200, to: 520, dur: 0.3, vol: 0.25 }); },
+  splash() { noise({ dur: 0.6, vol: 0.3, from: 2500, to: 500 }); },
+  cheer() { noise({ dur: 1.4, vol: 0.22, from: 900, to: 1500, q: 0.6 }); },
+  vroom() { tone({ type: 'sawtooth', from: 70, to: 260, dur: 0.9, vol: 0.12 }); },
+  // Must be called from a click/tap (browsers block audio until then).
+  init() {
+    if (ctx) { ctx.resume(); return; }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    ctx = new AC();
+    master = ctx.createGain();
+    master.gain.value = muted ? 0 : 1;
+    master.connect(ctx.destination);
+
+    engineOsc = ctx.createOscillator();
+    engineOsc.type = 'sawtooth';
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 400;
+    engineGain = ctx.createGain();
+    engineGain.gain.value = 0;
+    engineOsc.connect(lp).connect(engineGain).connect(master);
+    engineOsc.start();
+  },
+  get muted() { return muted; },
+  setMuted(m) {
+    muted = m;
+    if (master) master.gain.value = m ? 0 : 1;
+    if (m && window.speechSynthesis) speechSynthesis.cancel();
+  },
+  engine(ratio) { // ratio: 0 (stopped) .. 1 (top speed); pass -1 to silence
+    if (!ctx) return;
+    const r = Math.max(0, ratio);
+    engineOsc.frequency.setTargetAtTime(55 + r * 110, ctx.currentTime, 0.1);
+    engineGain.gain.setTargetAtTime(ratio < 0 ? 0 : 0.025 + r * 0.03, ctx.currentTime, 0.1);
+  },
+  honk() {
+    tone({ type: 'square', from: 392, dur: 0.28, vol: 0.12 });
+    tone({ type: 'square', from: 494, dur: 0.28, vol: 0.12 });
+  },
+  chime() {
+    [523, 659, 784, 1047].forEach((f, i) => tone({ from: f, dur: 0.25, vol: 0.2, delay: i * 0.09 }));
+  },
+  moo() {
+    tone({ type: 'sawtooth', from: 190, to: 120, dur: 0.9, vol: 0.14 });
+    tone({ type: 'sine', from: 95, to: 62, dur: 0.9, vol: 0.2 });
+  },
+  speak(text) {
+    if (muted || !window.speechSynthesis) return;
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.rate = 0.9;
+    u.pitch = 1.15;
+    speechSynthesis.speak(u);
+  },
+};

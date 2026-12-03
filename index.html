@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+    <title>Radiator Springs Picture Book</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="/src/book/style.css" />
+  </head>
+  <body>
+    <!-- Shared glow gradient used by every page -->
+    <svg width="0" height="0" style="position: absolute">
+      <defs>
+        <radialGradient id="glow">
+          <stop offset="0" stop-color="#ffe27a" stop-opacity=".75" />
+          <stop offset="1" stop-color="#ffe27a" stop-opacity="0" />
+        </radialGradient>
+      </defs>
+    </svg>
+
+    <div id="book"></div>
+
+    <!-- Cover: pick a car -->
+    <div id="menu">
+      <h1>Radiator Springs <span>Picture Book</span></h1>
+      <p>Pick your car!</p>
+      <div id="cars"></div>
+      <a class="game-link" href="drive.html">🎮 Play the 3D driving game</a>
+    </div>
+
+    <div id="hud" class="hidden">
+      <div id="top">
+        <div id="places"></div>
+        <div id="right">
+          <div id="stars">⭐ 0</div>
+          <button id="change" title="Change car">🚗</button>
+          <button id="games" title="Games">🎲<span class="label">Games</span></button>
+          <button id="mute" title="Sound">🔊</button>
+        </div>
+      </div>
+      <div id="banner"></div>
+      <div id="card"><div id="card-emoji"></div><div id="card-text"></div></div>
+      <button id="go-left" class="arrow" data-key="left">◀</button>
+      <button id="go-right" class="arrow" data-key="right">▶</button>
+      <button id="honk">📣</button>
+    </div>
+
+    <!-- Mini games menu. Add a new game as another card here. -->
+    <div id="games-menu" class="hidden">
+      <div class="panel">
+        <h2>Games</h2>
+        <div class="cards">
+          <button id="g-trace"><b>✏️</b>Write your name</button>
+          <a href="drive.html"><b>🏎️</b>3D driving</a>
+        </div>
+        <button id="g-close">📖 Back to the book</button>
+      </div>
+    </div>
+
+    <div id="daynight"><button id="day">☀️ Day</button><button id="night">🌙 Night</button></div>
+
+    <script type="module" src="/src/book/main.js"></script>
+  </body>
+</html>
