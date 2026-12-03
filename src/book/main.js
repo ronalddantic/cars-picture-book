@@ -1,8 +1,10 @@
-import { CARS, carSVG } from './cars2d.js';
+import { CARS, carSVG, byId } from './cars2d.js';
 import { SCENES, FACTS } from './scenes.js';
 import { paletteCSS } from './svg.js';
+import { view, toApp, appRect, onLayout, lockLandscape } from './view.js';
 import { sfx } from '../audio.js';
 import { openTrace, demo } from './trace.js';
+import { openGame, demoGame } from './games.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const $ = (id) => document.getElementById(id);
@@ -13,7 +15,6 @@ const SPEED = 520; // page units per second
 const scenes = SCENES.map((sc) => {
   const el = document.createElementNS(NS, 'svg');
   el.setAttribute('viewBox', '0 0 1600 900');
-  el.setAttribute('preserveAspectRatio', 'xMidYMax slice');
   el.classList.add('scene');
   el.innerHTML = sc.build() + '<g class="sparkles"></g><g class="carlayer"></g>';
   $('book').appendChild(el);
@@ -34,7 +35,7 @@ scenes.forEach((el) => {
     s.dataset.for = h.dataset.id;
     s.setAttribute('transform', `translate(${b.x + b.width / 2},${Math.max(40, b.y - 26)})`);
     s.innerHTML = '<path d="M0,-18 Q3,-3 18,0 Q3,3 0,18 Q-3,3 -18,0 Q-3,-3 0,-18Z"/>';
-    el.querySelector('.sparkles').appendChild(s);
+    (h.closest('.follower') || el.querySelector('.sparkles')).appendChild(s); // a follower carries its own twinkle
   });
 });
 
@@ -46,11 +47,21 @@ carEl.classList.add('car');
 scenes[0].classList.add('on');
 scenes[0].querySelector('.carlayer').appendChild(carEl);
 
-// How much of the 1600-wide page is on screen (the sides are cropped on narrow screens)
-function edges() {
-  const half = Math.min(800, (450 * innerWidth) / innerHeight);
-  return [800 - half, 800 + half];
+// The page is 1600 wide. Narrow screens see part of it and the view follows the car.
+const edges = () => [0, 1600];
+let camX = null;
+let camW = 1600;
+function camera(snap = false) {
+  const w = Math.max(900, Math.min(1600, (900 * view.w) / view.h)); // page units across the screen
+  const h = (w * view.h) / view.w; // taller than 900 on upright screens: extra sky on top
+  camW = w;
+  const goal = Math.max(0, Math.min(1600 - w, state.x - w / 2));
+  camX = snap || camX === null ? goal : camX + (goal - camX) * 0.12;
+  const box = `${camX.toFixed(1)} ${(900 - h).toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)}`;
+  const svg = scenes[state.page];
+  if (svg.getAttribute('viewBox') !== box) svg.setAttribute('viewBox', box);
 }
+onLayout(() => camera(true));
 
 function placeCar() {
   carEl.setAttribute('transform', `translate(${state.x.toFixed(1)},${ROAD_Y}) scale(${state.face},1)`);
@@ -59,27 +70,27 @@ function placeCar() {
 }
 
 // ---------- Day / night ----------
+const themeButtons = document.querySelectorAll('.theme');
 function setNight(v) {
   localStorage.setItem('night', v ? '1' : '0');
   document.body.classList.toggle('night', v);
-  $('day').classList.toggle('on', !v);
-  $('night').classList.toggle('on', v);
+  themeButtons.forEach((b) => { b.textContent = v ? '🌙' : '☀️'; });
 }
-$('day').onclick = () => setNight(false);
-$('night').onclick = () => setNight(true);
+themeButtons.forEach((b) => { b.onclick = () => setNight(!document.body.classList.contains('night')); });
 setNight(localStorage.getItem('night') === '1');
 
 // ---------- Cover ----------
 CARS.forEach((spec) => {
   const b = document.createElement('button');
   b.className = 'car-card';
-  b.innerHTML = `<svg viewBox="-150 -140 300 155">${carSVG(spec)}</svg>${spec.name}<small>${spec.number ? 'Number ' + spec.number : '&nbsp;'}</small>`;
+  b.innerHTML = `<svg viewBox="-152 -146 304 160">${carSVG(spec)}</svg><span class="plate">${spec.name}</span>`;
   b.onclick = () => start(spec);
   $('cars').appendChild(b);
 });
 
 function start(spec) {
   sfx.init();
+  lockLandscape();
   state.spec = spec;
   state.mode = 'book';
   carEl.innerHTML = carSVG(spec);
@@ -90,13 +101,15 @@ function start(spec) {
   state.face = 1;
   state.target = lo + 300;
   placeCar();
+  camera(true);
   announce(`Hi ${spec.name}! ${SCENES[state.page].say} Tap the twinkles to see what happens.`);
 }
 
 // ---------- HUD ----------
 SCENES.forEach((sc, i) => {
   const b = document.createElement('button');
-  b.innerHTML = `${sc.emoji}<span class="label">${sc.name}</span>`;
+  b.textContent = sc.emoji;
+  b.title = sc.name;
   b.onclick = () => { if (i !== state.page) turnTo(i, i > state.page ? 1 : -1); };
   $('places').appendChild(b);
 });
@@ -118,9 +131,25 @@ function playTrace(presetName) {
   sfx.engine(-1);
   openTrace(state.spec, backToBook, presetName);
 }
-$('games').onclick = () => { state.mode = 'game'; sfx.engine(-1); $('games-menu').classList.remove('hidden'); };
+$('games').onclick = () => {
+  state.mode = 'game';
+  sfx.engine(-1);
+  document.querySelectorAll('#games-menu i[data-who]').forEach((i) => { // a character on every game card
+    const who = i.dataset.who === 'me' ? state.spec : byId(i.dataset.who);
+    i.innerHTML = `<svg viewBox="-150 -150 300 162">${carSVG(who)}</svg>`;
+  });
+  $('games-menu').classList.remove('hidden');
+};
 $('g-close').onclick = () => { $('games-menu').classList.add('hidden'); backToBook(); };
 $('g-trace').onclick = () => playTrace();
+function playMini(id) {
+  $('games-menu').classList.add('hidden');
+  state.mode = 'game';
+  input.left = input.right = false;
+  sfx.engine(-1);
+  openGame(id, state.spec, backToBook);
+}
+document.querySelectorAll('[data-game]').forEach((b) => { b.onclick = () => playMini(b.dataset.game); });
 
 $('mute').onclick = () => {
   sfx.setMuted(!sfx.muted);
@@ -136,11 +165,25 @@ function announce(speech) {
   bannerTimer = setTimeout(() => $('banner').classList.remove('show'), 3200);
   setTimeout(() => sfx.speak(speech || sc.say), 300);
 }
-function showCard(emoji, txt) {
+// A speech bubble that points at the thing that was tapped.
+function showCard(emoji, txt, anchor) {
+  const card = $('card');
   $('banner').classList.remove('show');
   $('card-emoji').textContent = emoji;
   $('card-text').textContent = txt;
-  $('card').classList.add('show');
+  const W = card.offsetWidth;
+  const H = card.offsetHeight;
+  const r = appRect(anchor);
+  const cx = Math.max(20, Math.min(view.w - 20, r.left + r.width / 2));
+  let top = r.top - H - 28;
+  const below = top < 70;
+  if (below) top = Math.min(r.bottom + 28, view.h - H - 120);
+  const left = Math.max(10, Math.min(view.w - W - 10, cx - W / 2));
+  card.style.left = `${left}px`;
+  card.style.top = `${Math.max(70, top)}px`;
+  card.style.setProperty('--tail', `${Math.max(34, Math.min(W - 34, cx - left))}px`);
+  card.classList.toggle('below', below);
+  card.classList.add('show');
   clearTimeout(cardTimer);
   cardTimer = setTimeout(() => $('card').classList.remove('show'), 8000);
 }
@@ -165,8 +208,40 @@ function turnTo(i, dir, instant = false) {
   state.x = dir > 0 ? lo - 150 : hi + 150;
   state.face = dir;
   state.target = dir > 0 ? lo + 280 : hi - 280;
+  camera(true);
   $('card').classList.remove('show');
   announce();
+}
+
+// ---------- Followers: characters who chase the car along the page (Miss Fritter) ----------
+const followers = new Map();
+document.querySelectorAll('.follower').forEach((f) => {
+  followers.set(f, { x: Number(f.dataset.x), dir: 1, rest: 0 });
+  f.setAttribute('transform', `translate(${f.dataset.x},0)`);
+});
+function follow(dt) {
+  scenes[state.page].querySelectorAll('.follower').forEach((f) => {
+    const s = followers.get(f);
+    s.rest -= dt;
+    // after a tag she backs off to give a head start, then comes again
+    const goal = s.rest > 0 ? (state.x > 800 ? 260 : 1340) : state.x;
+    const step = Math.max(-300 * dt, Math.min(300 * dt, goal - s.x));
+    const moving = Math.abs(goal - s.x) > 6;
+    if (moving) { s.x += step; s.dir = Math.sign(step) || s.dir; }
+    f.classList.toggle('driving', moving);
+    f.setAttribute('transform', `translate(${s.x.toFixed(1)},0) scale(${s.dir},1)`);
+    if (s.rest <= 0 && Math.abs(s.x - state.x) < 110) {
+      s.rest = 5;
+      replay(f.querySelector('.anim'), 'a-hop');
+      replay(carEl.querySelector('.hopper'), 'a-hop');
+      sfx.boing();
+      $('banner').textContent = '🚌 Tag! You are it!';
+      $('banner').classList.add('show');
+      clearTimeout(bannerTimer);
+      bannerTimer = setTimeout(() => $('banner').classList.remove('show'), 2200);
+      sfx.speak('Tag! Zoom away!');
+    }
+  });
 }
 
 // ---------- Tapping things ----------
@@ -218,7 +293,7 @@ function trigger(el) {
     setTimeout(() => sfx.chime(), 250);
     if (found.size === total) txt += ' Wow, you found every star! Ka-chow!';
   }
-  showCard(fact.e, txt);
+  showCard(fact.e, txt, el);
   setTimeout(() => sfx.speak(txt), 500);
 }
 
@@ -241,9 +316,8 @@ $('book').addEventListener('click', (e) => {
   if (h) return trigger(h);
   if (e.target.closest('.car')) return honk();
   if (e.target.classList.contains('roadhit')) { // tap the road and the car drives there
-    const svg = scenes[state.page];
-    const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM().inverse());
-    state.target = p.x;
+    const [ax] = toApp(e.clientX, e.clientY);
+    state.target = camX + (ax / view.w) * camW;
   }
 });
 
@@ -287,6 +361,8 @@ function frame(now) {
     carEl.classList.toggle('driving', !!dir);
     sfx.engine(dir ? 0.4 : -1);
     placeCar();
+    camera();
+    follow(dt);
   }
   requestAnimationFrame(frame);
 }
@@ -303,10 +379,17 @@ if (auto) {
   start(auto);
   const p = Number(params.get('page') || 0);
   if (p) turnTo(p, 1, true);
-  state.x = 620;
+  state.x = Number(params.get('x') || 620);
   state.target = null;
+  placeCar();
+  camera(true);
+  if (params.has('tap')) setTimeout(() => trigger(document.querySelector(`.hot[data-id="${params.get('tap')}"]`)), 300);
+  if (params.has('menu')) $('games').click();
   if (params.get('game') === 'trace') {
     playTrace(params.get('name'));
     if (params.has('demo')) demo();
+  } else if (params.has('game')) {
+    playMini(params.get('game'));
+    if (params.has('demo')) demoGame();
   }
 }

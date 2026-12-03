@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
     <meta name="theme-color" content="#a5e0f7" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
@@ -29,7 +29,8 @@
 
     <!-- Cover: pick a car -->
     <div id="menu">
-      <h1>Radiator Springs <span>Picture Book</span></h1>
+      <button class="theme" title="Day or night">☀️</button>
+      <div class="logo"><span class="l1">Radiator Springs</span><span class="l2">Picture Book</span></div>
       <p>Pick your car!</p>
       <div id="cars"></div>
       <a class="game-link" href="drive.html">🎮 Play the 3D driving game</a>
@@ -40,6 +41,7 @@
         <div id="places"></div>
         <div id="right">
           <div id="stars">⭐ 0</div>
+          <button class="theme" title="Day or night">☀️</button>
           <button id="change" title="Change car">🚗</button>
           <button id="games" title="Games">🎲<span class="label">Games</span></button>
           <button id="mute" title="Sound">🔊</button>
@@ -57,14 +59,14 @@
       <div class="panel">
         <h2>Games</h2>
         <div class="cards">
-          <button id="g-trace"><b>✏️</b>Write your name</button>
-          <a href="drive.html"><b>🏎️</b>3D driving</a>
+          <button id="g-trace" class="c1"><b>✏️</b><i data-who="me"></i>Write your name</button>
+          <button data-game="paint" class="c2"><b>🎨</b><i data-who="ramone"></i>Paint shop</button>
+          <button data-game="count" class="c3"><b>🛞</b><i data-who="luigi"></i>Count the tires</button>
+          <a href="drive.html" class="c4"><b>🏎️</b><i data-who="mater"></i>3D driving</a>
         </div>
         <button id="g-close">📖 Back to the book</button>
       </div>
     </div>
-
-    <div id="daynight"><button id="day">☀️ Day</button><button id="night">🌙 Night</button></div>
 
     <script type="module" src="/src/book/main.js"></script>
   </body>

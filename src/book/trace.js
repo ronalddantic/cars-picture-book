@@ -1,6 +1,8 @@
 // Mini game: write your name. Each letter is a road; the car follows the mouse or finger along it.
 import { carSVG } from './cars2d.js';
 import { sfx } from '../audio.js';
+import { fansHTML, cheer } from './fans.js';
+import { toApp, appRect } from './view.js';
 
 // Each letter is drawn in a 100 x 140 box, as strokes in the order a child writes them.
 const P = ['M20,10 V130', 'M20,10 H52 Q86,10 86,44 Q86,78 52,78 H20'];
@@ -71,7 +73,8 @@ function build() {
         <button class="done">📖 Back to the book</button>
       </div>
       <button class="rename small">✏️ Change name</button>
-    </div>`;
+    </div>
+    <div class="fanbox"></div>`;
   document.body.appendChild(root);
 
   el('.x').onclick = el('.done').onclick = close;
@@ -80,8 +83,13 @@ function build() {
   el('.again').onclick = () => begin(name);
   root.querySelectorAll('.rename').forEach((b) => { b.onclick = ask; });
   el('svg').addEventListener('pointermove', (e) => {
-    const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(el('.letter').getScreenCTM().inverse());
-    advance(p);
+    // pointer -> game canvas (1000 x 700, centred in the svg) -> letter units
+    const r = appRect(el('svg'));
+    const [ax, ay] = toApp(e.clientX, e.clientY);
+    const k = Math.min(r.width / 1000, r.height / 700);
+    const X = (ax - r.left - (r.width - 1000 * k) / 2) / k;
+    const Y = (ay - r.top - (r.height - 700 * k) / 2) / k;
+    advance({ x: (X - OX) / SCALE, y: (Y - OY) / SCALE });
   });
 }
 
@@ -90,6 +98,7 @@ export function openTrace(carSpec, done, presetName) {
   onClose = done;
   if (!root) build();
   root.classList.remove('hidden');
+  el('.fanbox').innerHTML = fansHTML(['mater', 'luigi'], ['sally', 'guido'], spec.id);
   el('.tcar').innerHTML = `<g><g transform="translate(0,38)">${carSVG(spec)}</g></g>`;
   const saved = presetName || localStorage.getItem('kidName');
   if (saved && clean(saved)) begin(saved);
@@ -103,7 +112,7 @@ function close() {
 }
 
 function ask() {
-  root.className = 'asking';
+  root.className = 'gamebg asking';
   el('input').value = name ? nice() : '';
   el('input').focus();
 }
@@ -113,7 +122,7 @@ function begin(raw) {
   if (!n) return ask();
   name = n;
   localStorage.setItem('kidName', nice());
-  root.className = 'playing';
+  root.className = 'gamebg playing';
   el('.chips').innerHTML = [...name].map((c) => `<span>${c === ' ' ? '&nbsp;' : c}</span>`).join('');
   li = -1;
   nextLetter(`Let's write ${nice()}! Follow the star.`);
@@ -184,12 +193,14 @@ function strokeDone() {
   si++;
   if (si < LETTERS[name[li]].length) return setTimeout(drawLetter, 250);
   sfx.chime();
+  cheer(root);
   cur = null;
   setTimeout(() => nextLetter(), 900);
 }
 
 function win() {
-  root.className = 'won';
+  root.className = 'gamebg won';
+  cheer(root);
   [...el('.chips').children].forEach((c) => { c.className = 'done'; });
   el('.win h2').textContent = `🎉 ${name} 🎉`;
   sfx.cheer();

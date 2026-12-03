@@ -10,6 +10,7 @@ export const PLACES = [
   { id: 'town', name: 'Radiator Springs', emoji: '🏜️', x: 0, z: 0, r: 110, spawn: { x: -12, z: 0, h: Math.PI / 2 }, say: 'Welcome to Radiator Springs!' },
   { id: 'track', name: 'Piston Cup Speedway', emoji: '🏁', x: 270, z: 0, r: 135, spawn: { x: 245, z: 50, h: Math.PI / 2 }, say: 'Welcome to the Piston Cup Speedway! Drive around the track and count your laps.' },
   { id: 'beach', name: 'Fireball Beach', emoji: '🏖️', x: 0, z: 300, r: 100, spawn: { x: 0, z: 240, h: 0 }, say: 'Welcome to Fireball Beach! Sand is soft, so cars go slower here.' },
+  { id: 'derby', name: 'Thunder Hollow', emoji: '🚌', x: 270, z: 200, r: 62, spawn: { x: 270, z: 136, h: 0 }, say: 'This is Thunder Hollow! Miss Fritter loves to play tag.' },
   { id: 'farm', name: 'Tractor Farm', emoji: '🚜', x: -290, z: 0, r: 115, spawn: { x: -200, z: 0, h: -Math.PI / 2 }, say: 'Welcome to the tractor farm! Sneak up and honk to tip the tractors.' },
 ];
 
@@ -42,7 +43,7 @@ function mulberry(seed) {
 
 const mat = (color, opts = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, ...opts });
 
-function label(text, bg = '#c0271d', fg = '#fff', width = 14) {
+export function label(text, bg = '#c0271d', fg = '#fff', width = 14) {
   const tex = canvasTex(512, 128, (c, w, h) => {
     c.fillStyle = bg;
     c.beginPath(); c.roundRect(4, 4, w - 8, h - 8, 28); c.fill();
@@ -361,7 +362,7 @@ export function buildWorld(scene) {
     const inTown = Math.abs(x) < 85 && Math.abs(z) < 45;
     const inTrack = Math.abs(x - T.x) < T.L + T.outer + 6 && Math.abs(z) < T.outer + 32;
     const inFarm = x < -185 && Math.abs(z) < 105;
-    if (onRoad || inTown || inTrack || inFarm || colliders.some((c) => Math.hypot(c.x - x, c.z - z) < c.r + 3)) continue;
+    if (onRoad || inTown || inTrack || inFarm || Math.hypot(x - 270, z - 200) < 58 || colliders.some((c) => Math.hypot(c.x - x, c.z - z) < c.r + 3)) continue;
     const h = 3 + rand() * 3;
     put(new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.55, h, 8), cactusMat), x, h / 2, z);
     put(new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, h * 0.45, 6), cactusMat), x + 0.9, h * 0.6, z);

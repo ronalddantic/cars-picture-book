@@ -104,3 +104,5 @@ body.night #menu { background: linear-gradient(rgba(5, 10, 35, .1), rgba(5, 10, 
 @media (pointer: coarse) { #daynight { bottom: auto; top: 64px; left: 10px; } }
 
 #to-book { pointer-events: auto; text-decoration: none; border: 3px solid #fff; border-radius: 16px; background: rgba(255, 255, 255, .9); font-size: 18px; padding: 8px 12px; box-shadow: 0 4px 0 rgba(0, 0, 0, .2); }
+#stars { white-space: nowrap; }
+@media (max-width: 1500px) { #places button .label { display: none; } }

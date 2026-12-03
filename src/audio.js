@@ -5,6 +5,25 @@ let engineOsc = null;
 let engineGain = null;
 let muted = false;
 
+// Read-aloud voice: use the most natural English voice this device has, never the novelty ones.
+let voice = null;
+function pickVoice() {
+  const score = (v) => {
+    let n = 0;
+    if (/natural|neural|premium|enhanced|siri/i.test(v.name)) n += 50;
+    if (/Samantha|Ava|Allison|Zoe|Nicky|Joelle|Karen|Serena|Moira|Google US English|Google UK English Female|Aria|Jenny|Libby/i.test(v.name)) n += 20;
+    if (/Albert|Bad News|Bahh|Bells|Boing|Bubbles|Cellos|Jester|Organ|Superstar|Trinoids|Whisper|Wobble|Zarvox|Fred|Junior|Ralph|Kathy|Good News|Eddy|Flo|Grandma|Grandpa|Reed|Rocko|Sandy|Shelley|Compact|eSpeak/i.test(v.name)) n -= 60;
+    if (/en[-_]US/i.test(v.lang)) n += 5;
+    return n;
+  };
+  const english = speechSynthesis.getVoices().filter((v) => /^en/i.test(v.lang));
+  voice = english.sort((a, b) => score(b) - score(a))[0] || null;
+}
+if (window.speechSynthesis) {
+  pickVoice();
+  speechSynthesis.addEventListener?.('voiceschanged', pickVoice);
+}
+
 function tone({ type = 'sine', from, to = from, dur = 0.3, vol = 0.2, delay = 0 }) {
   if (!ctx) return;
   const t = ctx.currentTime + delay;
@@ -47,6 +66,7 @@ export const sfx = {
   boing() { tone({ type: 'triangle', from: 200, to: 520, dur: 0.3, vol: 0.25 }); },
   splash() { noise({ dur: 0.6, vol: 0.3, from: 2500, to: 500 }); },
   cheer() { noise({ dur: 1.4, vol: 0.22, from: 900, to: 1500, q: 0.6 }); },
+  roar() { tone({ type: 'sawtooth', from: 110, to: 45, dur: 1.0, vol: 0.2 }); noise({ dur: 1.0, vol: 0.18, from: 300, to: 120 }); },
   vroom() { tone({ type: 'sawtooth', from: 70, to: 260, dur: 0.9, vol: 0.12 }); },
   // Must be called from a click/tap (browsers block audio until then).
   init() {
@@ -95,8 +115,10 @@ export const sfx = {
     if (muted || !window.speechSynthesis) return;
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
-    u.rate = 0.9;
-    u.pitch = 1.15;
+    if (!voice) pickVoice();
+    if (voice) { u.voice = voice; u.lang = voice.lang; }
+    u.rate = 0.92;
+    u.pitch = 1.05;
     speechSynthesis.speak(u);
   },
 };

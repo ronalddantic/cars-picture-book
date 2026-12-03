@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { CARS, makeCar } from './cars.js';
 import { buildWorld, PLACES, BOUNDS, TRACK, SAND_Z } from './world.js';
+import { buildNpcs } from './npcs.js';
 import { sfx } from '../audio.js';
+import { view, onLayout, lockLandscape } from '../book/view.js'; // phones always play sideways
 
 const $ = (id) => document.getElementById(id);
 const isTouch = matchMedia('(pointer: coarse)').matches;
@@ -12,14 +14,15 @@ renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, 1, 0.5, 1600);
 function resize() {
-  renderer.setSize(innerWidth, innerHeight, false);
-  camera.aspect = innerWidth / innerHeight;
+  renderer.setSize(view.w, view.h, false);
+  camera.aspect = view.w / view.h;
   camera.updateProjectionMatrix();
 }
-addEventListener('resize', resize);
+onLayout(resize);
 resize();
 
 const world = buildWorld(scene);
+const npcs = buildNpcs(scene, world);
 
 // ---------- Day / night ----------
 let night = localStorage.getItem('night') === '1';
@@ -81,11 +84,13 @@ CARS.forEach((spec, i) => {
 
 function start(spec) {
   sfx.init();
+  lockLandscape();
   if (state.car) scene.remove(state.car);
   state.spec = spec;
   state.car = makeCar(spec);
   state.car.add(headlights);
   scene.add(state.car);
+  npcs.setPlayer(spec.id);
   state.mode = 'drive';
   state.zone = null;
   teleport(PLACES[0], true);
@@ -165,8 +170,16 @@ document.querySelectorAll('.pad button').forEach((b) => {
 $('honk').addEventListener('pointerdown', (e) => { e.preventDefault(); honk(); });
 addEventListener('contextmenu', (e) => e.preventDefault());
 
+// A character says hello: name banner + their line, spoken.
+function hello(n) {
+  if (!n) return;
+  showBanner(`👋 ${n.name}`);
+  setTimeout(() => sfx.speak(n.line), 350);
+}
+
 function honk() {
   sfx.honk();
+  hello(npcs.honk(state));
   const now = clock.elapsedTime;
   let tipped = 0;
   for (const tr of world.tractors) {
@@ -176,6 +189,7 @@ function honk() {
     }
   }
   if (tipped) {
+    npcs.alarm('frank'); // tipping tractors wakes Frank
     setTimeout(() => sfx.moo(), 250);
     showBanner(tipped > 1 ? `🚜 ${tipped} tractors tipped! Moooo!` : '🚜 Tractor tipped! Moooo!');
   }
@@ -295,8 +309,23 @@ renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05);
   const t = clock.elapsedTime;
   world.update(t, dt);
+  const events = npcs.update(t, dt, state.mode === 'drive' ? state : null);
   if (state.mode === 'drive') {
     drive(dt, t);
+    for (const e of events) {
+      if (e.kind === 'hello') hello(e.n);
+      if (e.kind === 'start') { // a chaser woke up
+        sfx.roar();
+        showBanner(`${e.n.emoji} ${e.n.name} is chasing you!`);
+        setTimeout(() => sfx.speak(e.n.hello), 400);
+      }
+      if (e.kind === 'caught') { // harmless: a bump and a head start
+        sfx.boing();
+        state.speed *= -0.3;
+        showBanner(`💥 ${e.n.name} got you!`);
+        setTimeout(() => sfx.speak(e.n.caught), 300);
+      }
+    }
   } else {
     // Slow fly-around of Radiator Springs behind the car picker
     camera.position.set(Math.sin(t * 0.12) * 95, 42, Math.cos(t * 0.12) * 95);
@@ -309,4 +338,13 @@ renderer.setAnimationLoop(() => {
 const params = new URLSearchParams(location.search);
 if (params.has('night')) setNight(params.get('night') === '1');
 const auto = CARS.find((c) => c.id === params.get('car'));
-if (auto) start(auto);
+if (auto) {
+  start(auto);
+  if (params.has('x')) { // camera spot for testing: &x=..&z=..&h=..
+    state.x = Number(params.get('x'));
+    state.z = Number(params.get('z') || 0);
+    state.heading = Number(params.get('h') || 0);
+    placeCar();
+    snapCamera();
+  }
+}

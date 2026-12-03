@@ -1,3 +1,4 @@
+import { carSVG, FOLK } from './cars2d.js';
 import { rect, circ, ell, path, frect, fcirc, fpath, line, text, g, win, glow, hot } from './svg.js';
 
 // Each page is drawn on a 1600 x 900 canvas. The ground line is y = 700 and the road runs 730..900.
@@ -6,7 +7,7 @@ import { rect, circ, ell, path, frect, fcirc, fpath, line, text, g, win, glow, h
 // What each tappable thing says. anim: hop | wiggle | grow | tip | scuttle | jump | sway
 export const FACTS = {
   sign: { e: '🛣️', t: 'Route 66 is a real road in America. It is more than two thousand miles long!', anim: 'wiggle', snd: 'pop' },
-  flo: { e: '⛽', t: "Cars fill up at Flo's café. Cars need gas or electricity to go, just like you need food!", anim: 'grow', snd: 'pop' },
+  cafe: { e: '⛽', t: 'Cars need gas or electricity to go, just like you need food!', anim: 'grow', snd: 'pop' },
   tires: { e: '🛞', t: 'Tires are made of rubber and filled with air.', anim: 'wiggle', snd: 'boing' },
   light: { e: '🚦', t: 'Red means stop. Yellow means slow down. Green means go!', anim: 'grow', snd: 'pop' },
   cone: { e: '🧡', t: 'A traffic cone is orange so everyone can see it. It means be careful!', anim: 'hop', snd: 'boing' },
@@ -32,8 +33,23 @@ export const FACTS = {
   tractor1: { e: '🚜', t: 'Tractors help farmers plant seeds and pick food.', anim: 'tip', snd: 'moo' },
   tractor2: { e: '🚜', t: 'Tractors have big wheels so they do not get stuck in the mud.', anim: 'tip', snd: 'moo' },
   tractor3: { e: '🐄', t: 'Cows say moo. In Radiator Springs, tractors say moo too!', anim: 'tip', snd: 'moo' },
+  flo: { e: '⛽', t: 'This is Flo. She runs the café where cars fill up with fuel.', anim: 'hop', snd: 'honk' },
+  luigi: { e: '🛞', t: 'This is Luigi. He sells tires and he loves fast red race cars!', anim: 'hop', snd: 'honk' },
+  guido: { e: '🔧', t: 'This is Guido. He is a forklift. He can change a tire in a flash!', anim: 'hop', snd: 'honk' },
+  ramone: { e: '🎨', t: 'This is Ramone. He paints cars in bright colours.', anim: 'hop', snd: 'honk' },
+  fillmore: { e: '🚌', t: 'This is Fillmore. He is a bus. A bus can carry lots of friends.', anim: 'hop', snd: 'honk' },
+  sarge: { e: '⭐', t: 'This is Sarge. He is a jeep. Jeeps can drive over rocks and mud.', anim: 'hop', snd: 'honk' },
+  fritter: { e: '🚌', t: 'This is Miss Fritter. She is a school bus. School buses are yellow so everyone can see them.', anim: 'hop', snd: 'honk' },
+  floodlight: { e: '💡', t: 'Big bright lights help us see when it is dark.', anim: 'grow', snd: 'pop' },
+  eight: { e: '8️⃣', t: 'This track is shaped like the number eight!', anim: 'wiggle', snd: 'pop' },
+  stopsign: { e: '🛑', t: 'A stop sign is red and has eight sides. Stop means stop!', anim: 'wiggle', snd: 'pop' },
+  tirewall: { e: '🛞', t: 'A wall of old tires is soft and bouncy. It keeps everyone safe.', anim: 'hop', snd: 'boing' },
+  puddle: { e: '💦', t: 'Mud is dirt mixed with water. Squelch!', anim: 'grow', snd: 'splash' },
   corn: { e: '🌽', t: 'Corn grows on tall green plants.', anim: 'wiggle', snd: 'pop' },
 };
+
+// A character standing on the page. flip = facing left.
+const folk = (id, x, scale = 0.72, flip = false) => hot(id, g(carSVG(FOLK[id]), `transform="translate(${x},724) scale(${flip ? -scale : scale},${scale})"`));
 
 function rng(seed) {
   return () => {
@@ -86,7 +102,7 @@ function town() {
   s += hot('sign', rect(238, 600, 12, 100, '#8a5a36') + rect(320, 600, 12, 100, '#8a5a36') + rect(205, 516, 160, 96, '#fff6e0', 14)
     + text(285, 545, 'Welcome to', 17, '#4a2a1a') + text(285, 572, 'Radiator', 24, '#c0392b') + text(285, 598, 'Springs', 24, '#c0392b'));
 
-  s += hot('flo', rect(400, 540, 210, 160, '#5fcfc2', 18) + win(420, 580, 76, 70) + win(514, 580, 76, 70)
+  s += hot('cafe', rect(400, 540, 210, 160, '#5fcfc2', 18) + win(420, 580, 76, 70) + win(514, 580, 76, 70)
     + rect(385, 512, 240, 38, '#f2708f', 19) + text(505, 539, "Flo's V8 Café", 21)
     + line('M505,512 V474') + glow(505, 428, 100) + circ(505, 428, 48, '#fff0b8>#ffe27a') + text(505, 445, 'V8', 46, '#e0483e>#e0483e'));
 
@@ -111,7 +127,7 @@ function town() {
     + rect(1320, 556, 34, 144, '#58b874', 17) + circ(1337, 552, 9, '#f2708f'));
 
   s += g(g(circ(0, 0, 22, '#d9b67a') + line('M-12,-8 Q0,8 12,-8 M-11,9 Q0,-5 12,8', 3), 'class="roll"'), 'class="tumble"');
-  return s + road('#666a80>#30355a', '#f4f0e6>#8a8fb0', '#d9c3a5');
+  return s + road('#666a80>#30355a', '#f4f0e6>#8a8fb0', '#d9c3a5') + folk('flo', 500) + folk('luigi', 730) + folk('guido', 836, 0.85);
 }
 
 // ---------------------------------------------------------------- Piston Cup Speedway
@@ -154,7 +170,48 @@ function speedway() {
   for (let x = 0; x < 1600; x += 50) strip += frect(x, 700, 50, 30, (x / 50) % 2 ? '#ffffff' : '#e0483e');
   let start = '';
   for (let i = 0; i < 2; i++) for (let j = 0; j < 9; j++) start += frect(780 + i * 20, 730 + j * 20, 20, 20, (i + j) % 2 ? '#2f2a36' : '#ffffff');
-  return s + road('#5d6178>#2c3156', '#ffffff>#8a8fb0', '#e0483e') + strip + start;
+  return s + road('#5d6178>#2c3156', '#ffffff>#8a8fb0', '#e0483e') + strip + start + folk('ramone', 650, 0.72, true);
+}
+
+// ---------------------------------------------------------------- Thunder Hollow
+function derby() {
+  const r = rng(11);
+  const fans = ['#e0483e', '#ffd75a', '#5fcfc2', '#f2708f', '#3d7bff', '#ffffff', '#ff8f3f'];
+  const tower = (x) => rect(x - 6, 330, 12, 370, '#4a3a3a', 4) + glow(x, 300, 190) + rect(x - 56, 268, 112, 62, '#3a3340', 10)
+    + circ(x - 30, 299, 16, '#fff7d6>#ffe27a') + circ(x + 30, 299, 16, '#fff7d6>#ffe27a');
+  let s = sky(5);
+  s += fpath('M0,700 V560 L60,500 L120,560 L190,480 L260,560 L340,510 L420,570 L520,500 L600,570 L700,520 L790,580 L900,500 L990,570 L1090,510 L1180,570 L1290,490 L1380,570 L1480,510 L1600,570 V700Z', '#7fae7a');
+
+  // Wooden stands full of fans
+  let crowd = '';
+  for (let row = 0; row < 3; row++) {
+    crowd += frect(356, 572 + row * 38, 448, 8, '#8a5a36');
+    for (let x = 376; x < 800; x += 38) crowd += circ(x + Math.round(r() * 10), 560 + row * 38, 12, fans[Math.floor(r() * fans.length)]);
+  }
+  s += path('M340,700 V530 H820 V700Z', '#b9824f') + crowd;
+  s += rect(1356, 330, 12, 370, '#4a3a3a', 4) + glow(1362, 300, 190) + rect(1306, 268, 112, 62, '#3a3340', 10) + circ(1332, 299, 16, '#fff7d6>#ffe27a') + circ(1392, 299, 16, '#fff7d6>#ffe27a');
+  s += hot('floodlight', tower(262));
+
+  // Banner with bunting
+  let flags = '';
+  for (let i = 0; i < 9; i++) flags += path(`M${884 + i * 40},452 h28 l-14,26Z`, fans[i % 5]);
+  s += rect(868, 370, 12, 330, '#8a5a36', 4) + rect(1236, 370, 12, 330, '#8a5a36', 4) + rect(858, 372, 400, 76, '#3a3340', 12)
+    + text(1058, 424, 'THUNDER HOLLOW', 38, '#ffd75a>#ffe27a') + flags;
+
+  s += hot('eight', rect(1052, 580, 12, 120, '#8a5a36', 4) + circ(1058, 540, 50, '#ffd75a') + text(1058, 564, '8', 70, '#4a2a1a'));
+  s += hot('stopsign', rect(1296, 590, 10, 110, '#c9cbd8', 4) + path('M1279,512 h44 l31,31 v44 l-31,31 h-44 l-31,-31 v-44Z', '#e0342b') + text(1301, 577, 'STOP', 28));
+
+  let tires = '';
+  for (let i = 0; i < 9; i++) tires += ell(380 + i * 50, 690, 30, 12, '#3a3340') + ell(380 + i * 50, 688, 11, 4, '#8a8296');
+  for (let i = 0; i < 8; i++) tires += ell(405 + i * 50, 668, 30, 12, '#3a3340') + ell(405 + i * 50, 666, 11, 4, '#8a8296');
+  s += hot('tirewall', tires);
+
+  // Mud instead of a road
+  s += frect(0, 700, 1600, 34, '#8a6a48') + frect(0, 730, 1600, 170, '#7a5a3a') + frect(0, 800, 1600, 10, '#6b4d30') + frect(0, 850, 1600, 10, '#6b4d30')
+    + '<rect class="roadhit" x="0" y="700" width="1600" height="200" fill="transparent"/>';
+  s += hot('puddle', ell(940, 782, 86, 20, '#5a3f28') + ell(916, 778, 30, 6, '#8a6a48'));
+  // Miss Fritter plays tag: she follows the car along the edge of the mud (see main.js)
+  return s + g(folk('fritter', 0, 0.8), 'class="follower" data-x="600"');
 }
 
 // ---------------------------------------------------------------- Fireball Beach
@@ -196,7 +253,7 @@ function beach() {
   s += hot('ball', circ(1265, 668, 32, '#ffffff') + path('M1265,636 Q1243,668 1265,700 Q1287,668 1265,636Z', '#e0483e') + line('M1234,660 Q1265,672 1296,660', 4));
 
   let tracks = frect(0, 730, 1600, 170, '#ecd08e') + frect(0, 796, 1600, 10, '#dfc07c') + frect(0, 842, 1600, 10, '#dfc07c');
-  return s + tracks + '<rect class="roadhit" x="0" y="700" width="1600" height="200" fill="transparent"/>';
+  return s + tracks + '<rect class="roadhit" x="0" y="700" width="1600" height="200" fill="transparent"/>' + folk('fillmore', 372, 0.66);
 }
 
 // ---------------------------------------------------------------- Tractor Farm
@@ -229,13 +286,14 @@ function farm() {
   s += tractor(750, 1) + tractor(920, 2) + tractor(1090, 3);
 
   return s + frect(0, 700, 1600, 34, '#7cc45a') + frect(0, 730, 1600, 170, '#c99a64') + frect(0, 796, 1600, 10, '#b98753') + frect(0, 842, 1600, 10, '#b98753')
-    + '<rect class="roadhit" x="0" y="700" width="1600" height="200" fill="transparent"/>';
+    + '<rect class="roadhit" x="0" y="700" width="1600" height="200" fill="transparent"/>' + folk('sarge', 528, 0.68);
 }
 
 // The pages of the book, in order. Add a new page by adding a function above and an entry here.
 export const SCENES = [
   { id: 'town', name: 'Radiator Springs', emoji: '🏜️', build: town, say: 'Welcome to Radiator Springs!' },
   { id: 'track', name: 'Piston Cup Speedway', emoji: '🏁', build: speedway, say: 'This is the Piston Cup Speedway!' },
+  { id: 'derby', name: 'Thunder Hollow', emoji: '🚌', build: derby, say: 'This is Thunder Hollow! Miss Fritter wants to play tag!' },
   { id: 'beach', name: 'Fireball Beach', emoji: '🏖️', build: beach, say: 'This is Fireball Beach!' },
   { id: 'farm', name: 'Tractor Farm', emoji: '🚜', build: farm, say: 'This is the tractor farm. Shhh, do not wake the tractors!' },
 ];
