@@ -197,7 +197,7 @@ export function buildNpcs(scene, world) {
   // Drive-in movies: two rows of cars watching the screen
   for (const dz of [0, 17]) for (const dx of (few ? [-15, 15] : [-30, -15, 0, 15, 30])) guest({ kind: 'park', x: DRIVEIN.x + dx, z: DRIVEIN.z + dz, h: Math.PI, h0: Math.PI }, MORE);
   // Parked visitors, in whichever spots are clear
-  const clear = ([x, z]) => [...world.colliders, ...npcs.map((n) => n.collider)].every((c) => Math.hypot(c.x - x, c.z - z) > c.r + 4);
+  const clear = ([x, z]) => [...world.colliders, ...npcs.map((n) => n.collider)].every((c) => Math.hypot(c.x - x, c.z - z) > c.r + 4) && !world.wet(x, z, 6);
   SPOTS.filter(clear).sort((a, b) => Math.sin(a[0] * 7 + a[1]) - Math.sin(b[0] * 7 + b[1])).slice(0, few ? 7 : 16)
     .forEach(([x, z, h]) => guest({ kind: 'park', x, z, h, h0: h }, MORE));
 

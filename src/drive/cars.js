@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { MORE } from '../roster.js';
 
 // Add a new entry here to add a new car to the picker. A new id without its own
@@ -397,6 +398,14 @@ function inset(pts, k = 0.66) {
   return pts.map((p) => p.map((v, i) => (i % 2 === 0 ? cz + (v - cz) * k : cy + (v - cy) * k)));
 }
 
+// Soft studio reflections, so the paint shines like a toy car. Call once for each renderer and scene.
+export function shine(renderer, scene) {
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environmentIntensity = 0.4;
+  pmrem.dispose();
+}
+
 const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.5, ...o });
 
 // Character-specific parts.
@@ -581,7 +590,7 @@ const KIND_EXTRAS = {
 export function makeCar(spec) {
   const d = SHAPES[spec.id] || SHAPES[KIND_SHAPE[spec.kind]] || SHAPES.lightning;
   const g = new THREE.Group();
-  const paint = std(spec.color, { roughness: 0.35, metalness: 0.25 });
+  const paint = std(spec.color, { roughness: 0.2, metalness: 0.15 }); // glossy, like a toy
   const accent = std(spec.accent, { roughness: 0.4 });
   const dark = std(0x15161a, { roughness: 0.6 });
   const box = (w, h, dp, mat, x, y, z) => {
@@ -616,7 +625,7 @@ export function makeCar(spec) {
 
   // Wheels
   const wh = { r: 0.5, x: 1.0, zf: 1.4, zr: -1.4, ...d.wheels };
-  const wheelGeo = new THREE.CylinderGeometry(wh.r, wh.r, 0.42, 18);
+  const wheelGeo = new THREE.LatheGeometry([[0, -0.23], [wh.r * 0.84, -0.23], [wh.r, -0.1], [wh.r, 0.1], [wh.r * 0.84, 0.23], [0, 0.23]].map(([x, y]) => new THREE.Vector2(x, y)), 20); // chunky tyre with rounded shoulders
   wheelGeo.rotateZ(Math.PI / 2);
   const hubGeo = new THREE.CylinderGeometry(wh.r * 0.5, wh.r * 0.5, 0.45, 10);
   hubGeo.rotateZ(Math.PI / 2);

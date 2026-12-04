@@ -1,8 +1,9 @@
 import * as THREE from 'three';
-import { CARS, FOLK, MORE, makeCar } from './cars.js';
+import { CARS, FOLK, MORE, makeCar, shine } from './cars.js';
 
 const ALL = [...CARS, ...FOLK, ...MORE]; // everyone can be driven
 import { buildWorld, PLACES, BOUNDS, TRACK, SAND_Z, PIT, rampHeight } from './world.js';
+import { underFalls } from './falls.js';
 import { buildNpcs, RACE_LAPS } from './npcs.js';
 import { buildTower } from './tower.js';
 import { sfx } from '../audio.js';
@@ -15,7 +16,10 @@ const isTouch = matchMedia('(pointer: coarse)').matches;
 // ---------- Renderer / scene ----------
 const renderer = new THREE.WebGLRenderer({ canvas: $('game'), antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
+shine(renderer, scene);
 const camera = new THREE.PerspectiveCamera(60, 1, 0.5, 1600);
 function resize() {
   renderer.setSize(view.w, view.h, false);
@@ -37,6 +41,7 @@ function setNight(v) {
   night = v;
   localStorage.setItem('night', v ? '1' : '0');
   world.setNight(v);
+  scene.environmentIntensity = v ? 0.1 : 0.3; // softer reflections at night
   headlights.intensity = v ? 120 : 0;
   document.body.classList.toggle('night', v);
   $('day').classList.toggle('on', !v);
@@ -72,7 +77,8 @@ function thumbnail(spec) {
   }
   const { r, cam, fit, mid, size } = thumbKit;
   const s = new THREE.Scene();
-  s.add(new THREE.HemisphereLight(0xffffff, 0x998877, 1.8));
+  shine(r, s);
+  s.add(new THREE.HemisphereLight(0xffffff, 0x998877, 1.5));
   const d = new THREE.DirectionalLight(0xffffff, 2);
   d.position.set(4, 8, 6);
   const car = makeCar(spec);
@@ -97,6 +103,7 @@ const picker = setupPicker({
   onShow: (i) => { const img = cards[i].firstChild; if (!img.src) img.src = thumbnail(ALL[i]); },
 });
 
+let greeting = '';
 function start(spec) {
   sfx.init();
   lockLandscape();
@@ -118,7 +125,8 @@ function start(spec) {
   $('hint').textContent = isTouch ? '👆 touch where you want to go   ·   find the ⭐ stars' : '🖱️ hold the mouse button where you want to go   ·   ⬆️⬇️⬅️➡️ also drive   ·   SPACE honk';
   $('hint').style.opacity = 1;
   setTimeout(() => { $('hint').style.opacity = 0; }, 9000);
-  setTimeout(() => sfx.speak(`Hi ${spec.name}! Welcome to Radiator Springs! ${how}`), 200);
+  greeting = `Hi ${spec.name}! Welcome to Radiator Springs! ${how}`;
+  setTimeout(() => sfx.speak(greeting), 200);
   state.zone = PLACES[0];
   showBanner(`${PLACES[0].emoji} ${PLACES[0].name}`);
 }
@@ -337,9 +345,10 @@ function placeCar() {
   state.car.position.set(state.x, state.y, state.z);
   state.car.rotation.y = state.heading;
 }
+let camUp = 0; // for testing: &up=40 lifts the camera for a bird's-eye view
 function cameraGoal() {
   fwd.set(Math.sin(state.heading), 0, Math.cos(state.heading));
-  camTarget.set(state.x - fwd.x * 13, 6.5 + state.y * 0.5, state.z - fwd.z * 13);
+  camTarget.set(state.x - fwd.x * (13 + camUp), 6.5 + camUp + state.y * 0.5, state.z - fwd.z * (13 + camUp));
   lookAt.set(state.x + fwd.x * 5, 1.6 + state.y * 0.7, state.z + fwd.z * 5);
 }
 function snapCamera() {
@@ -352,7 +361,13 @@ function drive(dt, t) {
   let gas = (input.up ? 1 : 0) - (input.down ? 1 : 0);
   let steer = (input.left ? 1 : 0) - (input.right ? 1 : 0);
   const onSand = state.z > SAND_Z;
-  let top = onSand ? 24 : MAX_SPEED * (state.boost > 0 ? 1.25 : 1); // fresh tires from a pit stop make you faster for a while
+  const inWater = state.y < 0.3 && world.wet(state.x, state.z); // paddling in the river or the pool (not up on the bridge)
+  if (inWater && !state.wasWet && Math.abs(state.speed) > 8) { sfx.pop(); showBanner('💦 Splash!'); sfx.speakOnce('river', 'Splash! The water is shallow, so you can drive right through.', undefined, 240); }
+  state.wasWet = inWater;
+  const washing = inWater && underFalls(state.x, state.z);
+  if (washing && !state.washed) { sfx.chime(); showBanner('🚿 Car wash!'); sfx.speakOnce('wash', 'A waterfall car wash! Now you are squeaky clean.', undefined, 120); }
+  state.washed = washing;
+  let top = onSand || inWater ? 24 : MAX_SPEED * (state.boost > 0 ? 1.25 : 1); // fresh tires from a pit stop make you faster for a while
   state.boost = Math.max(0, (state.boost || 0) - dt);
 
   // Pit stop: come to a stop in a pit box and the crew changes your tires
@@ -475,7 +490,7 @@ function drive(dt, t) {
   placeCar();
   state.car.rotation.x = state.pitch;
   state.car.rotation.z = -steer * state.speed * 0.0022;
-  state.car.position.y = state.y + (state.pitT > 0 ? 0.35 : 0) + (onSand && !state.air ? Math.sin(t * 18) * 0.03 * Math.abs(state.speed) / 24 : 0);
+  state.car.position.y = state.y + (state.pitT > 0 ? 0.35 : 0) + ((onSand || inWater) && !state.air ? Math.sin(t * 18) * 0.03 * Math.abs(state.speed) / 24 : 0);
   for (const w of state.car.userData.wheels) w.rotation.x += (state.speed * dt) / 0.5;
   if (state.car.userData.reel) state.car.userData.reel.rotation.x += dt * (0.6 + Math.abs(state.speed) * 0.25); // Frank's blades
   sfx.engine(Math.abs(state.speed) / MAX_SPEED);
@@ -537,7 +552,8 @@ $('stars').textContent = `⭐ 0 / ${world.stars.length}`;
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05);
   const t = clock.elapsedTime;
-  world.update(t, dt);
+  if (state.mode === 'drive') world.update(t, dt, state.x, state.z);
+  else world.update(t, dt);
   const events = npcs.update(t, dt, state.mode === 'drive' ? state : null);
   if (Math.floor(t * 2) !== Math.floor((t - dt) * 2)) updateTower(); // refresh the race order twice a second
   if (state.mode === 'drive') {
@@ -567,7 +583,20 @@ renderer.setAnimationLoop(() => {
 // Shortcuts for testing: /?car=storm&night=1 jumps straight into driving at night.
 const params = new URLSearchParams(location.search);
 if (params.has('night')) setNight(params.get('night') === '1');
-const auto = ALL.find((c) => c.id === params.get('car'));
+// The game starts straight away as Lightning McQueen; the 🚗 button opens the car picker.
+const auto = ALL.find((c) => c.id === params.get('car')) || ALL.find((c) => c.id === 'lightning');
+// Browsers keep sound and full screen switched off until the first touch or key press, so the first one
+// turns them on and says the welcome again (the first try was silent).
+const wake = () => {
+  removeEventListener('pointerdown', wake);
+  removeEventListener('keydown', wake);
+  sfx.init();
+  lockLandscape();
+  if (state.mode === 'drive' && greeting) sfx.speak(greeting);
+};
+addEventListener('pointerdown', wake);
+addEventListener('keydown', wake);
+camUp = Number(params.get('up')) || 0;
 if (auto) {
   start(auto);
   if (params.has('x')) { // camera spot for testing: &x=..&z=..&h=..
