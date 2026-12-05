@@ -2,10 +2,11 @@ import * as THREE from 'three';
 import { CARS, FOLK, MORE, makeCar, shine } from './cars.js';
 
 const ALL = [...CARS, ...FOLK, ...MORE]; // everyone can be driven
-import { buildWorld, PLACES, BOUNDS, TRACK, SAND_Z, PIT, rampHeight } from './world.js';
+import { buildWorld, PLACES, BOUNDS, SPEEDWAYS, SAND_Z, PIT_BOXES, rampHeight } from './world.js';
 import { underFalls } from './falls.js';
-import { buildNpcs, RACE_LAPS } from './npcs.js';
+import { buildNpcs } from './npcs.js';
 import { buildTower } from './tower.js';
+import { STOPS, START, MIDDLE } from './tour.js';
 import { sfx } from '../audio.js';
 import { setupPicker, fitAcross } from '../picker.js';
 import { view, onLayout, lockLandscape, toApp } from '../book/view.js'; // phones always play sideways
@@ -31,7 +32,7 @@ resize();
 
 const world = buildWorld(scene);
 const npcs = buildNpcs(scene, world);
-const tower = buildTower(scene, world, TRACK.x + 22, TRACK.z);
+const towers = SPEEDWAYS.map((S) => [S, buildTower(scene, world, S.tower.x, S.tower.z)]); // a scoring tower at each speedway
 
 // ---------- Day / night ----------
 let night = localStorage.getItem('night') === '1';
@@ -240,12 +241,15 @@ function setLaps(n) {
   el.classList.add('bump');
   updateTower();
 }
-// Race order for the scoring tower: most laps first; the player wins ties.
+// Race order for the scoring towers: most laps first; the player wins ties.
+// During the big race it is whoever is furthest along the route.
 const hex = (n) => '#' + n.toString(16).padStart(6, '0');
 function updateTower() {
-  const rows = npcs.standings().map((r) => ({ label: r.spec.number || r.spec.name[0], color: hex(r.spec.color), laps: Math.max(0, Math.floor(r.laps)) }));
-  if (state.spec) rows.push({ label: state.spec.number || state.spec.name[0], color: hex(state.spec.color), laps: state.laps + 0.5, me: true });
-  tower.set(state.laps, rows.sort((a, b) => b.laps - a.laps));
+  for (const [S, tower] of towers) {
+    const rows = npcs.standings(S).map((r) => ({ label: r.spec.number || r.spec.name[0], color: hex(r.spec.color), laps: state.race ? r.laps : Math.max(0, Math.floor(r.laps)) }));
+    if (state.spec) rows.push({ label: state.spec.number || state.spec.name[0], color: hex(state.spec.color), laps: state.race ? state.progress / MIDDLE.len : state.laps + 0.5, me: true });
+    tower.set(state.laps, rows.sort((a, b) => b.laps - a.laps));
+  }
 }
 $('lap-reset').onclick = () => {
   npcs.resetLaps();
@@ -258,12 +262,13 @@ $('laps').querySelector('b').textContent = state.laps;
 updateTower();
 
 // A character says hello: name banner + their line, spoken.
-// Driving past shows the name every time, but each character only speaks once every few minutes.
-// A honk always gets an answer.
+// Characters only talk when the player comes to them: driving up to someone who is parked (once every few
+// minutes each), or honking at anyone (always answered). Cars that just drive past show their name and stay quiet.
 function hello(n, asked = false) {
   if (!n) return;
   showBanner(`👋 ${n.name}`);
-  setTimeout(() => (asked ? sfx.speak(n.line, n.id) : sfx.speakOnce('hi-' + n.id, n.line, n.id, 240)), 350);
+  if (asked) setTimeout(() => sfx.speak(n.line, n.id), 350);
+  else if (n.kind === 'park') setTimeout(() => sfx.speakOnce('hi-' + n.id, n.line, n.id, 240), 350);
 }
 
 // Hop into the air (the J key, Shift, or the blue button). Works anywhere, not just on ramps.
@@ -274,48 +279,96 @@ function jump() {
   sfx.boing();
 }
 
-// ---------- Racing ----------
-// The Race button puts everyone on the starting grid at the speedway, counts down, and it is
-// RACE_LAPS laps to the finish. The first three get a place on the winners' podium.
+// ---------- The big race ----------
+// The Race button lines everyone up on main street in Radiator Springs. After the countdown it is one long
+// race through every place in the world (the checkpoints in tour.js), finishing under the flag at the
+// Piston Cup Speedway. A beam of light and an arrow over the car show the way to the next checkpoint, and
+// at each one the place is explained out loud. The first three get a place on the winners' podium.
+const beacon = new THREE.Group();
+{
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.2, 150, 20, 1, true), new THREE.MeshBasicMaterial({ color: 0xffe14a, transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+  beam.position.y = 75;
+  const hoop = new THREE.Mesh(new THREE.TorusGeometry(7, 0.55, 8, 32), new THREE.MeshBasicMaterial({ color: 0xffd21f, fog: false }));
+  hoop.rotation.x = Math.PI / 2;
+  hoop.position.y = 0.6;
+  beacon.add(beam, hoop);
+  beacon.visible = false;
+  scene.add(beacon);
+}
+const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.75, 2.2, 4), new THREE.MeshBasicMaterial({ color: 0xffd21f }));
+arrow.geometry.rotateX(Math.PI / 2); // point along +z, the way cars face
+arrow.scale.set(1, 0.35, 1);
+arrow.visible = false;
+scene.add(arrow);
+const placeOf = (stop) => PLACES.find((p) => p.id === stop.place);
+function aimAt(i) { // show the way to checkpoint i
+  state.stop = i;
+  beacon.position.set(STOPS[i].x, 0, STOPS[i].z);
+  beacon.visible = arrow.visible = true;
+}
+
 let raceTimers = [];
 function startRace() {
   cancelRace();
-  Object.assign(state, { x: TRACK.x - 6, z: TRACK.z + 40, heading: Math.PI / 2, speed: 0, y: 0, vy: 0, climb: 0, air: 0, pitch: 0, passedBackStraight: false });
-  state.zone = PLACES.find((p) => p.id === 'track');
+  const p = MIDDLE.at(START.s);
+  Object.assign(state, { x: p.x, z: p.z, heading: START.h, speed: 0, y: 0, vy: 0, climb: 0, air: 0, pitch: 0, passedBackStraight: false, progress: START.s });
+  state.zone = PLACES[0];
   state.race = true;
   state.hold = true;
   pointer.on = false;
-  setLaps(0);
   npcs.gridUp();
+  aimAt(0);
   placeCar();
   snapCamera();
   $('race').classList.add('on');
   $('race').textContent = '✖ Stop race';
   const at = (ms, fn) => raceTimers.push(setTimeout(fn, ms));
-  showBanner(`🏁 ${RACE_LAPS} laps! Get ready...`);
-  sfx.speak(`A race! ${RACE_LAPS} laps. Get ready.`);
-  ['🔴 3', '🔴 2', '🟡 1'].forEach((text, i) => at(2600 + i * 1000, () => { showBanner(text); sfx.pop(); }));
-  at(5600, () => { state.hold = false; npcs.go(); showBanner('🟢 GO!'); sfx.vroom(); sfx.speak('Go!'); });
+  showBanner('🏁 The big race! Get ready...');
+  sfx.speak('The big race! Drive to every yellow light, all the way to the Piston Cup. Get ready.');
+  ['🔴 3', '🔴 2', '🟡 1'].forEach((text, i) => at(4200 + i * 1000, () => { showBanner(text); sfx.pop(); }));
+  at(7200, () => { state.hold = false; npcs.go(); showBanner('🟢 GO!'); sfx.vroom(); sfx.speak(`Go! First stop: ${placeOf(STOPS[0]).name}!`); });
+}
+function raceOver() {
+  state.race = state.hold = false;
+  beacon.visible = arrow.visible = false;
+  $('race').classList.remove('on');
+  $('race').textContent = '🏁 Race!';
 }
 function cancelRace() {
   raceTimers.forEach(clearTimeout);
   raceTimers = [];
   if (!state.race) return;
-  state.race = state.hold = false;
   npcs.endRace(null);
-  $('race').classList.remove('on');
-  $('race').textContent = '🏁 Race!';
+  raceOver();
 }
 function finishRace() {
   const r = npcs.endRace(state.spec);
-  state.race = false;
-  $('race').classList.remove('on');
-  $('race').textContent = '🏁 Race!';
+  raceOver();
   if (!r) return;
   const nth = r.place === 1 ? '1st' : r.place === 2 ? '2nd' : r.place === 3 ? '3rd' : `${r.place}th`;
   sfx.chime();
   showBanner(r.place === 1 ? '🏆 You won!' : `🏁 You came ${nth}!`);
   sfx.speak(r.place === 1 ? 'You won the Piston Cup! Ka-chow!' : r.place <= 3 ? `You came ${nth}! You are on the podium!` : `You came ${nth} out of ${r.of}. Great racing!`);
+}
+// Each frame of the race: has the player reached the next checkpoint?
+function raceStep(t) {
+  const stop = STOPS[state.stop];
+  const d = Math.hypot(stop.x - state.x, stop.z - state.z);
+  const from = state.stop ? STOPS[state.stop - 1].s : START.s;
+  state.progress = Math.max(from, stop.s - d); // how far along the route (the other racers pace themselves by it)
+  beacon.children[1].scale.setScalar(1 + Math.sin(t * 5) * 0.12);
+  arrow.position.set(state.x, state.y + 4.6 + Math.sin(t * 6) * 0.2, state.z);
+  arrow.rotation.y = Math.atan2(stop.x - state.x, stop.z - state.z);
+  if (d > 15 || state.hold) return;
+  if (stop.finish) { finishRace(); return; }
+  aimAt(state.stop + 1);
+  sfx.chime();
+  if (stop.quiet) return;
+  const place = placeOf(stop);
+  showBanner(`${place.emoji} ${place.name}`);
+  showCard(place.emoji, stop.say);
+  const ahead = STOPS.slice(state.stop).find((q) => !q.quiet); // the next place worth naming
+  setTimeout(() => sfx.speak(`${stop.say} ${ahead.finish ? 'Now race to the finish line!' : `Next stop: ${placeOf(ahead).name}!`}`), 300);
 }
 
 function honk() {
@@ -371,7 +424,7 @@ function drive(dt, t) {
   state.boost = Math.max(0, (state.boost || 0) - dt);
 
   // Pit stop: come to a stop in a pit box and the crew changes your tires
-  const pit = Math.abs(state.z - PIT.z) < 4 ? PIT.xs.findIndex((x) => Math.abs(state.x - x) < 6) : -1;
+  const pit = PIT_BOXES.findIndex((b) => Math.abs(state.z - b.z) < 4 && Math.abs(state.x - b.x) < 6);
   if (pit < 0) state.pitDone = false; // drive out before you can stop again
   if (state.pitT > 0) {
     state.pitT -= dt;
@@ -509,22 +562,22 @@ function drive(dt, t) {
     }
   }
 
-  // Laps: cross the back straight, then the start line
-  const dzT = state.z - TRACK.z;
-  const crossed = (prevX - TRACK.x) * (state.x - TRACK.x) < 0;
-  if (crossed && Math.abs(dzT) > TRACK.inner && Math.abs(dzT) < TRACK.outer) {
-    if (dzT < 0) state.passedBackStraight = true;
-    else if (state.passedBackStraight) {
+  // Laps, at either speedway: cross the back straight, then the start line
+  for (const T of SPEEDWAYS) {
+    const dzT = state.z - T.z;
+    const crossed = (prevX - T.x) * (state.x - T.x) < 0;
+    if (!crossed || Math.abs(dzT) <= T.inner || Math.abs(dzT) >= T.outer) continue;
+    if (dzT < 0) state.passedBackStraight = T;
+    else if (state.passedBackStraight === T) {
       state.passedBackStraight = false;
       setLaps(state.laps + 1);
+      if (state.race) continue; // in the big race, laps are counted quietly
       sfx.chime();
-      if (state.race && state.laps >= RACE_LAPS) finishRace();
-      else {
-        showBanner(state.race ? `🏁 Lap ${state.laps} of ${RACE_LAPS}!` : `🏁 Lap ${state.laps}!`);
-        sfx.speak(`Lap ${state.laps}!`);
-      }
+      showBanner(`🏁 Lap ${state.laps}!`);
+      sfx.speak(`Lap ${state.laps}!`);
     }
   }
+  if (state.race) raceStep(t);
 
   // Which place are we in?
   // The place we are in: where places overlap, the one whose middle we are closest to (for its size)
@@ -534,7 +587,7 @@ function drive(dt, t) {
     const k = Math.hypot(p.x - state.x, p.z - state.z) / p.r;
     if (k < best) { best = k; zone = p; }
   }
-  if (zone && zone !== state.zone) {
+  if (zone && zone !== state.zone && !state.race) { // (the big race introduces the places itself)
     showBanner(`${zone.emoji} ${zone.name}`);
     sfx.speakOnce('zone-' + zone.id, zone.say); // each place is introduced once
   }
@@ -606,4 +659,5 @@ if (auto) {
     placeCar();
     snapCamera();
   }
+  if (params.has('race')) startRace(); // &race=1 starts the big race straight away
 }

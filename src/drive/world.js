@@ -3,10 +3,11 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { canvasTex, eyesTex, makeCar, FOLK } from './cars.js';
 import { createKit } from './kit.js';
 import { FALLS, BRIDGE, wet, bridgeHeight, makeButte, buildFalls } from './falls.js';
+import { FLORIDA, buildFlorida } from './florida.js';
+import { nearTour } from './tour.js';
 
-// World layout (x = east, z = south). Town in the middle, track east, farm west, beach south.
-export const BOUNDS = { minX: -400, maxX: 400, minZ: -250, maxZ: 346 };
-export const TRACK = { x: 270, z: 0, L: 60, inner: 38, outer: 62 };
+// World layout (x = east, z = south). Town in the middle, track east, the Florida 500 further east, farm west, beach south.
+export const BOUNDS = { minX: -400, maxX: 790, minZ: -250, maxZ: 346 };
 export const SAND_Z = 230;
 // Winners' podium in the speedway infield: [x offset, height] for 1st, 2nd and 3rd place.
 export const PODIUM = { x: 305, z: 20, steps: [[0, 2.4], [-8, 1.6], [8, 1.0]] };
@@ -15,10 +16,16 @@ export const DRIVEIN = { x: -260, z: 190 }; // drive-in movies, south-west
 export const TOKYO = { x: 300, z: -175, road: 345 }; // a little neon city from Cars 2, north-east. road: x of the road down to the speedway
 // Pit lane, on the infield side of the speedway's front straight. One box per team; the last (yellow) one is marked for the player.
 export const PIT = { z: 31.5, xs: [222, 240, 258, 282, 300], colors: [0xd81e1e, 0x2b6cff, 0x2aa7e0, 0x3aa845, 0xffd21f] };
+export const TRACK = { x: 270, z: 0, L: 60, inner: 38, outer: 62, lanes: [44, 47.5, 51, 54.5, 58], tower: { x: 292, z: 0 }, podium: PODIUM, pit: PIT };
+// Both speedways. Laps are counted, pit crews work and a scoring tower stands at each of them.
+export { FLORIDA };
+export const SPEEDWAYS = [TRACK, FLORIDA];
+export const PIT_BOXES = SPEEDWAYS.flatMap((S) => S.pit.xs.map((x, i) => ({ x, z: S.pit.z, color: S.pit.colors[i] })));
 
 export const PLACES = [
   { id: 'town', name: 'Radiator Springs', emoji: '🏜️', x: 0, z: 0, r: 110, spawn: { x: -12, z: 0, h: Math.PI / 2 }, say: 'Welcome to Radiator Springs!' },
   { id: 'track', name: 'Piston Cup Speedway', emoji: '🏁', x: 270, z: 0, r: 135, spawn: { x: 245, z: 50, h: Math.PI / 2 }, say: 'Welcome to the Piston Cup Speedway! Drive around the track and count your laps.' },
+  { id: 'florida', name: 'Florida 500', emoji: '🌴', x: FLORIDA.x, z: FLORIDA.z, r: 185, spawn: { x: FLORIDA.x - 25, z: 47, h: Math.PI / 2 }, say: 'Welcome to the Florida 500! This is the biggest race track of them all.' },
   { id: 'beach', name: 'Fireball Beach', emoji: '🏖️', x: 0, z: 300, r: 100, spawn: { x: 0, z: 240, h: 0 }, say: 'Welcome to Fireball Beach! Sand is soft, so cars go slower here.' },
   { id: 'derby', name: 'Thunder Hollow', emoji: '🚌', x: 270, z: 200, r: 62, spawn: { x: 270, z: 136, h: 0 }, say: 'This is Thunder Hollow! Miss Fritter loves to play tag.' },
   { id: 'butte', name: "Willy's Butte", emoji: '⛰️', x: BUTTE.x, z: BUTTE.z, r: 44, spawn: { x: 28, z: -88, h: 0 }, say: "This is Willy's Butte! Drive around the dirt track." },
@@ -39,6 +46,7 @@ export const RAMPS = [
   { x: 262, z: 212, h: Math.PI / 2 }, // Thunder Hollow
   { x: -20, z: 250, h: Math.PI / 2 }, // Fireball Beach
   { x: -262, z: 0, h: -Math.PI / 2 }, // tractor farm
+  { x: FLORIDA.x - 50, z: -56, h: -Math.PI / 2 }, // Florida 500, back straight
 ];
 // How high the ground is at a spot (0 everywhere except on a ramp or the stone bridge).
 export function rampHeight(x, z) {
@@ -80,6 +88,9 @@ const FACTS = [
   { x: -137, z: -150, emoji: '💧', text: 'Rivers start in the hills and flow all the way down to the sea.' },
   { x: -124, z: 0, emoji: '🌉', text: 'A bridge lets cars cross over a river without getting wet.' },
   { x: 0, z: 176, emoji: '🛡️', text: 'Guard rails keep cars safely on the road, like a seat belt for the street.' },
+  { x: FLORIDA.gate, z: 0, emoji: '🌴', text: 'Florida is a sunny place by the sea. Palm trees and oranges grow there!' },
+  { x: FLORIDA.x + 40, z: 47, emoji: '🏟️', text: 'The Florida 500 is the biggest race of the year. Five hundred miles is a very, very long way!' },
+  { x: FLORIDA.x + 20, z: -47, emoji: '🏆', text: 'Cruz Ramirez won the Florida 500. It was her very first race!' },
   { x: -335, z: -15, emoji: '🐄', text: 'Cows say moo. In Radiator Springs, tractors say moo too!' },
 ];
 
@@ -203,7 +214,10 @@ export function buildWorld(scene) {
   moon.position.set(-420, 520, -1000);
   const sunDisc = new THREE.Mesh(new THREE.SphereGeometry(55, 24, 16), new THREE.MeshBasicMaterial({ color: 0xfff2a8, fog: false }));
   sunDisc.position.set(520, 620, -900);
-  scene.add(skyStars, moon, sunDisc);
+  const sky = new THREE.Group(); // the sky moves along with the player, so it is never out of sight
+  sky.add(skyStars, moon, sunDisc);
+  sky.userData.noShadow = true;
+  scene.add(sky);
   // A big painted sky: deep blue overhead, pale at the horizon
   const skyTex = (stops) => canvasTex(8, 256, (c, w, h) => {
     const g = c.createLinearGradient(0, 0, 0, h);
@@ -215,7 +229,7 @@ export function buildWorld(scene) {
   const nightSky = skyTex([[0, '#060b24'], [0.35, '#12204d'], [0.5, '#2b3a78'], [1, '#2b3a78']]);
   const dome = new THREE.Mesh(new THREE.SphereGeometry(1100, 24, 16), new THREE.MeshBasicMaterial({ map: daySky, side: THREE.BackSide, fog: false, depthWrite: false }));
   dome.renderOrder = -1;
-  scene.add(dome);
+  sky.add(dome);
   // Puffy clouds, drifting slowly
   const cloudMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, fog: false });
   const puffGeo = new THREE.SphereGeometry(1, 12, 8);
@@ -239,7 +253,7 @@ export function buildWorld(scene) {
   for (const o of [skyStars, moon, sunDisc, dome]) o.userData.noShadow = true;
   const lamps = [];
 
-  flat(2400, 2400, 0xdba56a, 0, 0, 0);
+  flat(3600, 2400, 0xdba56a, 400, 0, 0);
 
   // ---------- Roads ----------
   flat(375, 14, 0x3b3b40, -37.5, 0, 0.08); // main street: farm <-> town <-> track
@@ -480,33 +494,38 @@ export function buildWorld(scene) {
   colliders.push({ x: T.x, z: T.z, r: 3.8 });
 
   // Pit lane: a strip beside the front straight with a painted box for each team (the crew are in npcs.js)
-  flat(104, 10, 0x4a4b55, 261, PIT.z, 0.07);
   const tyre = new THREE.TorusGeometry(0.55, 0.28, 6, 12);
   tyre.rotateX(Math.PI / 2);
-  PIT.xs.forEach((x, i) => {
-    flat(13, 8, 0xf5f0e6, x, PIT.z, 0.085);
-    flat(12, 7, PIT.colors[i], x, PIT.z, 0.1);
-    for (let k = 0; k < 3; k++) put(new THREE.Mesh(tyre, mat(0x1c1c20, { roughness: 0.9 })), x + 5.2, 0.3 + k * 0.56, PIT.z - 5.6); // spare tires
-    box(1.2, 1.1, 0.8, 0xe0342b, x - 5.2, PIT.z - 5.6); // toolbox
-  });
-  put(label('Pit Stop', '#223', '#ffd21f', 14), 261, 7.5, PIT.z - 6);
-  put(label('Stop here!', '#ffd21f', '#223', 7), PIT.xs[4], 4.2, PIT.z - 6);
-
-  // Winners' podium: gold, silver and bronze steps (the cars standing on it are put there in npcs.js)
-  PODIUM.steps.forEach(([dx, h], i) => {
-    box(7.6, h, 9, [0xffc81f, 0xc9ced6, 0xc98a4a][i], PODIUM.x + dx, PODIUM.z);
-    colliders.push({ x: PODIUM.x + dx, z: PODIUM.z, r: 5 });
-    const plate = canvasTex(128, 128, (c) => {
-      c.font = '900 110px Arial Black, Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
-      c.lineWidth = 12; c.strokeStyle = '#fff'; c.strokeText(String(i + 1), 64, 70);
-      c.fillStyle = '#223'; c.fillText(String(i + 1), 64, 70);
+  for (const S of SPEEDWAYS) {
+    const P = S.pit;
+    const mid = (P.xs[0] + P.xs[P.xs.length - 1]) / 2;
+    flat(104, 10, 0x4a4b55, mid, P.z, 0.07);
+    P.xs.forEach((x, i) => {
+      flat(13, 8, 0xf5f0e6, x, P.z, 0.085);
+      flat(12, 7, P.colors[i], x, P.z, 0.1);
+      for (let k = 0; k < 3; k++) put(new THREE.Mesh(tyre, mat(0x1c1c20, { roughness: 0.9 })), x + 5.2, 0.3 + k * 0.56, P.z - 5.6); // spare tires
+      box(1.2, 1.1, 0.8, 0xe0342b, x - 5.2, P.z - 5.6); // toolbox
     });
-    for (const side of [1, -1]) { // the place number, on the front and the back
-      const p = put(new THREE.Mesh(new THREE.PlaneGeometry(h * 0.9, h * 0.9), new THREE.MeshBasicMaterial({ map: plate, transparent: true })), PODIUM.x + dx, h / 2, PODIUM.z + side * 4.52);
-      if (side < 0) p.rotation.y = Math.PI;
-    }
-  });
-  put(label('Winners', '#111', '#ffd21f', 14), PODIUM.x, 9.5, PODIUM.z);
+    put(label('Pit Stop', '#223', '#ffd21f', 14), mid, 7.5, P.z - 6);
+    put(label('Stop here!', '#ffd21f', '#223', 7), P.xs[P.xs.length - 1], 4.2, P.z - 6);
+
+    // Winners' podium: gold, silver and bronze steps (the cars standing on it are put there in npcs.js)
+    const W = S.podium;
+    W.steps.forEach(([dx, h], i) => {
+      box(7.6, h, 9, [0xffc81f, 0xc9ced6, 0xc98a4a][i], W.x + dx, W.z);
+      colliders.push({ x: W.x + dx, z: W.z, r: 5 });
+      const plate = canvasTex(128, 128, (c) => {
+        c.font = '900 110px Arial Black, Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+        c.lineWidth = 12; c.strokeStyle = '#fff'; c.strokeText(String(i + 1), 64, 70);
+        c.fillStyle = '#223'; c.fillText(String(i + 1), 64, 70);
+      });
+      for (const side of [1, -1]) { // the place number, on the front and the back
+        const p = put(new THREE.Mesh(new THREE.PlaneGeometry(h * 0.9, h * 0.9), new THREE.MeshBasicMaterial({ map: plate, transparent: true })), W.x + dx, h / 2, W.z + side * 4.52);
+        if (side < 0) p.rotation.y = Math.PI;
+      }
+    });
+    put(label('Winners', '#111', '#ffd21f', 14), W.x, 9.5, W.z);
+  }
 
   // Grandstand with a crowd
   for (let i = 0; i < 5; i++) box(110, 2 + i * 1.6, 3.2, 0x9aa3ad, T.x, -T.outer - 12 - i * 3.2);
@@ -523,9 +542,9 @@ export function buildWorld(scene) {
 
   // ---------- Fireball Beach ----------
   flat(320, 150, 0xf3dfa6, 0, SAND_Z + 75, 0.04);
-  const water = flat(1600, 500, 0x2aa3d9, 0, 590, 0.3);
+  const water = flat(3400, 500, 0x2aa3d9, 400, 590, 0.3);
   water.material = new THREE.MeshStandardMaterial({ color: 0x2aa3d9, transparent: true, opacity: 0.82, roughness: 0.2 });
-  const foam = flat(1600, 3, 0xffffff, 0, 341, 0.32);
+  const foam = flat(3400, 3, 0xffffff, 400, 341, 0.32);
   animated.push((t) => {
     const s = Math.sin(t * 0.9) * 3;
     water.position.z = 590 + s;
@@ -552,14 +571,14 @@ export function buildWorld(scene) {
   flat(200, 200, 0x6cbf52, -290, 0, 0.04);
   flat(60, 70, 0x8a5a36, -345, 55, 0.06); // ploughed field
   const posts = [];
-  for (let x = -390; x <= -190; x += 10) posts.push([x, -100], [x, 100]);
+  for (let x = -390; x <= -190; x += 10) if (x !== -200) posts.push([x, -100], [x, 100]); // a gap by the corner: the big race comes through here
   for (let z = -90; z <= 90; z += 10) { posts.push([-390, z]); if (Math.abs(z) > 12) posts.push([-190, z]); }
   const postMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.5, 2, 0.5), mat(0xf5f0e6), posts.length);
   posts.forEach(([x, z], i) => { m4.makeTranslation(x, 1, z); postMesh.setMatrixAt(i, m4); });
   scene.add(postMesh);
   for (const y of [0.9, 1.6]) {
-    box(200, 0.2, 0.2, 0xf5f0e6, -290, -100, y);
-    box(200, 0.2, 0.2, 0xf5f0e6, -290, 100, y);
+    box(180, 0.2, 0.2, 0xf5f0e6, -300, -100, y);
+    box(180, 0.2, 0.2, 0xf5f0e6, -300, 100, y);
     box(0.2, 0.2, 200, 0xf5f0e6, -390, 0, y);
     box(0.2, 0.2, 80, 0xf5f0e6, -190, -60, y);
     box(0.2, 0.2, 80, 0xf5f0e6, -190, 60, y);
@@ -738,7 +757,8 @@ export function buildWorld(scene) {
     rail(T.x - T.L, -R, T.x + T.L, -R);
     rail(T.x - T.L, R, T.x - 14, R);
     rail(T.x + 14, R, T.x + T.L, R);
-    railArc(T.x + T.L, T.z, R, -1.14, Math.PI / 2);
+    railArc(T.x + T.L, T.z, R, -1.14, -0.21); // (the gap in the east is the road to the Florida 500)
+    railArc(T.x + T.L, T.z, R, 0.21, Math.PI / 2);
     railArc(T.x - T.L, T.z, R, Math.PI / 2, Math.PI - 0.21);
     railArc(T.x - T.L, T.z, R, Math.PI + 0.21, Math.PI * 1.5);
     // Both ends of the stone bridge
@@ -752,6 +772,7 @@ export function buildWorld(scene) {
       rail(TOKYO.road + sx * 6.4, -66, TOKYO.road + sx * 6.4, -108); // the road up to Tokyo
     }
     railArc(BUTTE.x, BUTTE.z, BUTTE.out + 1.8, Math.PI + 0.45, Math.PI * 2 - 0.45); // the far side of Willy's Butte
+    buildFlorida(scene, { colliders, animated, kit, mat, label, flat, box, put, rail, railArc, stadium, GREEN });
     kit.add('rail', railSpots, { long: true, tint: { grey: 0xe3e8ee } });
     const posts = new THREE.InstancedMesh(new THREE.BoxGeometry(0.34, 1.05, 0.34), mat(0x8a929c), postSpots.length);
     postSpots.forEach(([x, z], i) => { m4.makeTranslation(x, 0.52, z); posts.setMatrixAt(i, m4); });
@@ -848,7 +869,11 @@ export function buildWorld(scene) {
   for (let i = 0; i < 26; i++) { // far backdrop ring (not over the ocean)
     const a = Math.PI + (i / 25) * Math.PI * 1.25 - Math.PI * 0.125;
     const d = 520 + rand() * 160;
-    mesa(Math.cos(a) * d, Math.sin(a) * d, 40 + rand() * 40, 50 + rand() * 70);
+    const r = 40 + rand() * 40;
+    const h = 50 + rand() * 70;
+    const x = Math.cos(a) * d;
+    const z = Math.sin(a) * d;
+    mesa(x > 400 && Math.abs(z) < 200 + r ? x + 460 : x, z, r, h); // the ones in the east stand back, behind the Florida 500
   }
   // ---------- Jump ramps ----------
   const wedge = new THREE.Shape();
@@ -886,7 +911,7 @@ export function buildWorld(scene) {
     const inFarm = x < -185 && Math.abs(z) < 105;
     const inNew = Math.hypot(x - BUTTE.x, z - BUTTE.z) < BUTTE.out + 5 || (Math.abs(x - DRIVEIN.x) < 64 && Math.abs(z - DRIVEIN.z) < 54) || (Math.abs(x - TOKYO.x) < 86 && Math.abs(z - TOKYO.z + 5) < 70) || (Math.abs(x - TOKYO.road) < 11 && z < -50 && z > -125);
     const atFalls = wet(x, z, 14) || Math.hypot(x - FALLS.x, z - FALLS.z) < 50;
-    return !(inNew || atFalls || nearRamp(x, z) || onRoad || inTown || inTrack || inFarm || z > SAND_Z - 4 || Math.hypot(x - 270, z - 200) < 58 || colliders.some((c) => Math.hypot(c.x - x, c.z - z) < c.r + room));
+    return !(inNew || atFalls || nearTour(x, z, 10) || nearRamp(x, z) || onRoad || inTown || inTrack || inFarm || z > SAND_Z - 4 || Math.hypot(x - 270, z - 200) < 58 || colliders.some((c) => Math.hypot(c.x - x, c.z - z) < c.r + room));
   };
   const cacti = [[], []];
   for (let i = 0; i < 80; i++) {
@@ -966,6 +991,7 @@ export function buildWorld(scene) {
     // fx, fz: where the player is, so the shadows can be drawn around them
     update(t, dt, fx = 0, fz = 0) {
       for (const fn of animated) fn(t);
+      sky.position.set(fx, 0, fz);
       const gx = Math.round(fx / 40) * 40;
       const gz = Math.round(fz / 40) * 40;
       if (gx !== shadowX || gz !== shadowZ || api.shadowsDirty) {

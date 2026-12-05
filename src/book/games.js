@@ -1,5 +1,5 @@
 // Quick "pick the right answer" mini games. Each game is a function that returns one round.
-// To add a game: add an entry to GAMES below and a card with data-game="<id>" in index.html.
+// To add a game: add an entry to GAMES below and a card with data-game="<id>" in book.html.
 import { carSVG } from './cars2d.js';
 import { sfx } from '../audio.js';
 import { fansHTML, cheer } from './fans.js';

@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#a5e0f7" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Cars Book" />
+    <link rel="icon" href="icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+    <title>Radiator Springs Picture Book</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="/src/book/style.css" />
+  </head>
+  <body>
+    <!-- Shared glow gradient used by every page -->
+    <svg width="0" height="0" style="position: absolute">
+      <defs>
+        <radialGradient id="glow">
+          <stop offset="0" stop-color="#ffe27a" stop-opacity=".75" />
+          <stop offset="1" stop-color="#ffe27a" stop-opacity="0" />
+        </radialGradient>
+      </defs>
+    </svg>
+
+    <div id="book"></div>
+
+    <!-- Cover: pick a car -->
+    <div id="menu">
+      <button class="theme" title="Day or night">☀️</button>
+      <div class="logo"><span class="l1">Radiator Springs</span><span class="l2">Picture Book</span></div>
+      <p>Pick your car!</p>
+      <div id="pick-tabs"></div>
+      <div id="picker"><button id="pg-prev" class="pg" title="Back">◀</button><div id="cars"></div><button id="pg-next" class="pg" title="More cars">▶</button></div>
+      <div id="pick-foot"><div id="pg-dots"></div><button id="go">🏁 GO!</button></div>
+      <a class="game-link" href="./">🎮 Play the 3D driving game</a>
+    </div>
+
+    <div id="hud" class="hidden">
+      <div id="top">
+        <div id="places"></div>
+        <div id="right">
+          <div id="stars">⭐ 0</div>
+          <button class="theme" title="Day or night">☀️</button>
+          <button id="change" title="Change car">🚗</button>
+          <button id="games" title="Games">🎲<span class="label">Games</span></button>
+          <button id="mute" title="Sound">🔊</button>
+        </div>
+      </div>
+      <div id="banner"></div>
+      <div id="card"><div id="card-emoji"></div><div id="card-text"></div></div>
+      <button id="go-left" class="arrow" data-key="left">◀</button>
+      <button id="go-right" class="arrow" data-key="right">▶</button>
+      <button id="honk">📣</button>
+    </div>
+
+    <!-- Mini games menu. Add a new game as another card here. -->
+    <div id="games-menu" class="hidden">
+      <div class="panel">
+        <h2>Games</h2>
+        <div class="cards">
+          <button id="g-trace" class="c1"><b>✏️</b><i data-who="me"></i>Write your name</button>
+          <button data-game="paint" class="c2"><b>🎨</b><i data-who="ramone"></i>Paint shop</button>
+          <button data-game="color" class="c5"><b>🖍️</b><i data-who="sally"></i>Colour a car</button>
+          <button data-game="count" class="c3"><b>🛞</b><i data-who="luigi"></i>Tire maths</button>
+          <a href="./" class="c4"><b>🏎️</b><i data-who="mater"></i>3D driving</a>
+        </div>
+        <button id="g-close">📖 Back to the book</button>
+      </div>
+    </div>
+
+    <script type="module" src="/src/book/main.js"></script>
+  </body>
+</html>
