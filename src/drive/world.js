@@ -16,7 +16,7 @@ export const DRIVEIN = { x: -260, z: 190 }; // drive-in movies, south-west
 export const TOKYO = { x: 300, z: -175, road: 345 }; // a little neon city from Cars 2, north-east. road: x of the road down to the speedway
 // Pit lane, on the infield side of the speedway's front straight. One box per team; the last (yellow) one is marked for the player.
 export const PIT = { z: 31.5, xs: [222, 240, 258, 282, 300], colors: [0xd81e1e, 0x2b6cff, 0x2aa7e0, 0x3aa845, 0xffd21f] };
-export const TRACK = { x: 270, z: 0, L: 60, inner: 38, outer: 62, lanes: [44, 47.5, 51, 54.5, 58], tower: { x: 292, z: 0 }, podium: PODIUM, pit: PIT };
+export const TRACK = { x: 270, z: 0, L: 60, inner: 38, outer: 62, name: 'Piston Cup', place: 'track', grid: 40, lanes: [44, 47.5, 51, 54.5, 58], tower: { x: 292, z: 0 }, podium: PODIUM, pit: PIT };
 // Both speedways. Laps are counted, pit crews work and a scoring tower stands at each of them.
 export { FLORIDA };
 export const SPEEDWAYS = [TRACK, FLORIDA];

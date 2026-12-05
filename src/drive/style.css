@@ -158,3 +158,11 @@ html.short #daynight button { padding: 4px 9px; font-size: 13px; }
 html.short #jump { width: 58px; height: 58px; font-size: 24px; bottom: 112px; right: 100px; border-width: 4px; }
 #right #race { background: #3dbb55; color: #fff; }
 #right #race.on { background: #e0483e; }
+
+/* Booster button (orange, left of the jump button). It fades while the booster recharges. */
+#boost { position: absolute; right: 202px; bottom: 22px; width: 76px; height: 76px; border-radius: 50%; border: 5px solid #fff; background: #ff7a1f; font-size: 32px; transition: opacity .3s, filter .3s; }
+#boost:active { transform: scale(.92); }
+#boost.cool { opacity: .45; filter: grayscale(1); }
+#boost.on { background: #ffd21f; box-shadow: 0 0 22px 8px rgba(255, 170, 30, .8); }
+@media (pointer: coarse) { #boost { bottom: 150px; right: 220px; } }
+html.short #boost { width: 58px; height: 58px; font-size: 24px; bottom: 112px; right: 170px; border-width: 4px; }

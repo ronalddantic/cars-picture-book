@@ -2,9 +2,9 @@ import * as THREE from 'three';
 import { CARS, FOLK, MORE, makeCar, shine } from './cars.js';
 
 const ALL = [...CARS, ...FOLK, ...MORE]; // everyone can be driven
-import { buildWorld, PLACES, BOUNDS, SPEEDWAYS, SAND_Z, PIT_BOXES, rampHeight } from './world.js';
+import { buildWorld, PLACES, BOUNDS, TRACK, SPEEDWAYS, SAND_Z, PIT_BOXES, rampHeight } from './world.js';
 import { underFalls } from './falls.js';
-import { buildNpcs } from './npcs.js';
+import { buildNpcs, RACE_LAPS } from './npcs.js';
 import { buildTower } from './tower.js';
 import { STOPS, START, MIDDLE } from './tour.js';
 import { sfx } from '../audio.js';
@@ -115,6 +115,8 @@ function start(spec) {
   state.car = makeCar(spec);
   state.car.rotation.order = 'YXZ'; // turn first, then tip the nose up or down
   state.car.add(headlights);
+  fitFlames(state.car);
+  state.turbo = state.turboWait = 0;
   scene.add(state.car);
   npcs.setPlayer(spec.id);
   state.mode = 'drive';
@@ -123,12 +125,13 @@ function start(spec) {
   $('menu').classList.add('hidden');
   $('hud').classList.remove('hidden');
   const how = isTouch ? 'Touch where you want to go, and your car drives there!' : 'Hold the mouse button down where you want to go, or use the arrow keys. Press space to honk!';
-  $('hint').textContent = isTouch ? '👆 touch where you want to go   ·   find the ⭐ stars' : '🖱️ hold the mouse button where you want to go   ·   ⬆️⬇️⬅️➡️ also drive   ·   SPACE honk';
+  $('hint').textContent = isTouch ? '👆 touch where you want to go   ·   find the ⭐ stars' : '🖱️ hold the mouse button where you want to go   ·   ⬆️⬇️⬅️➡️ also drive   ·   SPACE honk   ·   B boost';
   $('hint').style.opacity = 1;
   setTimeout(() => { $('hint').style.opacity = 0; }, 9000);
   greeting = `Hi ${spec.name}! Welcome to Radiator Springs! ${how}`;
   setTimeout(() => sfx.speak(greeting), 200);
   state.zone = PLACES[0];
+  raceLabel();
   showBanner(`${PLACES[0].emoji} ${PLACES[0].name}`);
 }
 
@@ -189,6 +192,7 @@ addEventListener('keydown', (e) => {
   if (state.mode !== 'drive') return;
   if (KEYS[e.code]) { input[KEYS[e.code]] = true; pointer.on = false; e.preventDefault(); } // keys take over until the mouse moves again
   if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) honk(); }
+  if (e.code === 'KeyB' || e.code === 'Enter') { e.preventDefault(); if (!e.repeat) boost(); }
   if (e.code === 'KeyJ' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') { e.preventDefault(); if (!e.repeat) jump(); }
 });
 addEventListener('keyup', (e) => { if (KEYS[e.code]) input[KEYS[e.code]] = false; });
@@ -227,6 +231,7 @@ document.querySelectorAll('.pad button').forEach((b) => {
 });
 $('honk').addEventListener('pointerdown', (e) => { e.preventDefault(); honk(); });
 $('jump').addEventListener('pointerdown', (e) => { e.preventDefault(); jump(); });
+$('boost').addEventListener('pointerdown', (e) => { e.preventDefault(); boost(); });
 $('race').onclick = () => (state.race ? cancelRace() : startRace());
 addEventListener('contextmenu', (e) => e.preventDefault());
 
@@ -246,8 +251,8 @@ function setLaps(n) {
 const hex = (n) => '#' + n.toString(16).padStart(6, '0');
 function updateTower() {
   for (const [S, tower] of towers) {
-    const rows = npcs.standings(S).map((r) => ({ label: r.spec.number || r.spec.name[0], color: hex(r.spec.color), laps: state.race ? r.laps : Math.max(0, Math.floor(r.laps)) }));
-    if (state.spec) rows.push({ label: state.spec.number || state.spec.name[0], color: hex(state.spec.color), laps: state.race ? state.progress / MIDDLE.len : state.laps + 0.5, me: true });
+    const rows = npcs.standings(S).map((r) => ({ label: r.spec.number || r.spec.name[0], color: hex(r.spec.color), laps: state.race === 'tour' ? r.laps : Math.max(0, Math.floor(r.laps)) }));
+    if (state.spec) rows.push({ label: state.spec.number || state.spec.name[0], color: hex(state.spec.color), laps: state.race === 'tour' ? state.progress / MIDDLE.len : state.laps + 0.5, me: true });
     tower.set(state.laps, rows.sort((a, b) => b.laps - a.laps));
   }
 }
@@ -269,6 +274,57 @@ function hello(n, asked = false) {
   showBanner(`👋 ${n.name}`);
   if (asked) setTimeout(() => sfx.speak(n.line, n.id), 350);
   else if (n.kind === 'park') setTimeout(() => sfx.speakOnce('hi-' + n.id, n.line, n.id, 240), 350);
+}
+
+// ---------- Boosters ----------
+// The rocket button (or the B key, or Enter) fires the boosters: flames shoot out of the back and the car
+// goes much faster for a few seconds. Then they need a little while to recharge before the next go.
+const BOOST = { time: 3, wait: 6, speed: 1.6 }; // seconds of boost, seconds to recharge, how much faster
+const flames = new THREE.Group();
+{
+  const outer = new THREE.ConeGeometry(0.34, 2.4, 10);
+  outer.rotateX(-Math.PI / 2); // point backwards
+  outer.translate(0, 0, -1.2);
+  const inner = new THREE.ConeGeometry(0.17, 1.5, 8);
+  inner.rotateX(-Math.PI / 2);
+  inner.translate(0, 0, -0.75);
+  for (const x of [-0.55, 0.55]) {
+    const a = new THREE.Mesh(outer, new THREE.MeshBasicMaterial({ color: 0xff7a1f, transparent: true, opacity: 0.85, depthWrite: false }));
+    const b = new THREE.Mesh(inner, new THREE.MeshBasicMaterial({ color: 0xfff3a0 }));
+    a.position.x = b.position.x = x;
+    flames.add(a, b);
+  }
+  flames.visible = false;
+}
+const carBox = new THREE.Box3();
+function fitFlames(car) { // at the back of whichever car is being driven, big or small
+  carBox.setFromObject(car);
+  const tall = carBox.max.y - carBox.min.y;
+  flames.position.set(0, carBox.min.y + Math.min(0.9, tall * 0.35), carBox.min.z + 0.1);
+  flames.scale.setScalar(Math.max(1, tall / 2.2));
+  flames.visible = false;
+  car.add(flames);
+}
+function boost() {
+  if (state.mode !== 'drive' || state.hold || state.pitT > 0 || state.turbo > 0 || state.turboWait > 0) return;
+  state.turbo = BOOST.time;
+  state.turboWait = BOOST.time + BOOST.wait;
+  sfx.vroom();
+  sfx.roar();
+  showBanner('🚀 Boost!');
+  sfx.speakOnce('boost', 'Boosters on! Whoosh!', undefined, 120);
+}
+// Each frame: count the boost down, flicker the flames and show on the button whether it is ready.
+function boostStep(dt, t) {
+  state.turbo = Math.max(0, (state.turbo || 0) - dt);
+  state.turboWait = Math.max(0, (state.turboWait || 0) - dt);
+  const on = state.turbo > 0;
+  flames.visible = on;
+  if (on) flames.scale.z = (0.8 + Math.sin(t * 47) * 0.2 + Math.sin(t * 31) * 0.15) * flames.scale.x;
+  $('boost').classList.toggle('on', on);
+  $('boost').classList.toggle('cool', !on && state.turboWait > 0);
+  const fov = on ? 72 : 60; // the view stretches out while boosting, so it feels fast
+  if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 5); camera.updateProjectionMatrix(); }
 }
 
 // Hop into the air (the J key, Shift, or the blue button). Works anywhere, not just on ramps.
@@ -307,32 +363,42 @@ function aimAt(i) { // show the way to checkpoint i
   beacon.visible = arrow.visible = true;
 }
 
+// Which race the Race button starts depends on where you are: at a speedway it is a few laps of that
+// speedway; anywhere else it is the big race. The button says which.
+const raceHere = () => SPEEDWAYS.find((S) => S.place === state.zone?.id) || null;
+function raceLabel() {
+  const S = raceHere();
+  $('race').textContent = `🏁 ${S ? S.name : 'Big race'}!`;
+}
 let raceTimers = [];
 function startRace() {
+  const S = raceHere();
   cancelRace();
-  const p = MIDDLE.at(START.s);
-  Object.assign(state, { x: p.x, z: p.z, heading: START.h, speed: 0, y: 0, vy: 0, climb: 0, air: 0, pitch: 0, passedBackStraight: false, progress: START.s });
-  state.zone = PLACES[0];
-  state.race = true;
+  const p = S ? { x: S.x - 6, z: S.z + S.grid } : MIDDLE.at(START.s);
+  Object.assign(state, { x: p.x, z: p.z, heading: S ? Math.PI / 2 : START.h, speed: 0, y: 0, vy: 0, climb: 0, air: 0, pitch: 0, passedBackStraight: false, progress: START.s });
+  state.zone = S ? PLACES.find((q) => q.id === S.place) : PLACES[0];
+  state.race = S || 'tour';
   state.hold = true;
   pointer.on = false;
-  npcs.gridUp();
-  aimAt(0);
+  if (S) setLaps(0);
+  npcs.gridUp(S);
+  if (!S) aimAt(0);
   placeCar();
   snapCamera();
   $('race').classList.add('on');
   $('race').textContent = '✖ Stop race';
   const at = (ms, fn) => raceTimers.push(setTimeout(fn, ms));
-  showBanner('🏁 The big race! Get ready...');
-  sfx.speak('The big race! Drive to every yellow light, all the way to the Piston Cup. Get ready.');
-  ['🔴 3', '🔴 2', '🟡 1'].forEach((text, i) => at(4200 + i * 1000, () => { showBanner(text); sfx.pop(); }));
-  at(7200, () => { state.hold = false; npcs.go(); showBanner('🟢 GO!'); sfx.vroom(); sfx.speak(`Go! First stop: ${placeOf(STOPS[0]).name}!`); });
+  showBanner(S ? `🏁 ${S.name}: ${RACE_LAPS} laps! Get ready...` : '🏁 The big race! Get ready...');
+  sfx.speak(S ? `The ${S.name}! ${RACE_LAPS} laps. Get ready.` : 'The big race! Drive to every yellow light, all the way to the Piston Cup. Get ready.');
+  const wait = S ? 2600 : 4200;
+  ['🔴 3', '🔴 2', '🟡 1'].forEach((text, i) => at(wait + i * 1000, () => { showBanner(text); sfx.pop(); }));
+  at(wait + 3000, () => { state.hold = false; npcs.go(); showBanner('🟢 GO!'); sfx.vroom(); sfx.speak(S ? 'Go!' : `Go! First stop: ${placeOf(STOPS[0]).name}!`); });
 }
 function raceOver() {
   state.race = state.hold = false;
   beacon.visible = arrow.visible = false;
   $('race').classList.remove('on');
-  $('race').textContent = '🏁 Race!';
+  raceLabel();
 }
 function cancelRace() {
   raceTimers.forEach(clearTimeout);
@@ -342,13 +408,14 @@ function cancelRace() {
   raceOver();
 }
 function finishRace() {
+  const cup = state.race === 'tour' ? TRACK.name : state.race.name;
   const r = npcs.endRace(state.spec);
   raceOver();
   if (!r) return;
   const nth = r.place === 1 ? '1st' : r.place === 2 ? '2nd' : r.place === 3 ? '3rd' : `${r.place}th`;
   sfx.chime();
   showBanner(r.place === 1 ? '🏆 You won!' : `🏁 You came ${nth}!`);
-  sfx.speak(r.place === 1 ? 'You won the Piston Cup! Ka-chow!' : r.place <= 3 ? `You came ${nth}! You are on the podium!` : `You came ${nth} out of ${r.of}. Great racing!`);
+  sfx.speak(r.place === 1 ? `You won the ${cup}! Ka-chow!` : r.place <= 3 ? `You came ${nth}! You are on the podium!` : `You came ${nth} out of ${r.of}. Great racing!`);
 }
 // Each frame of the race: has the player reached the next checkpoint?
 function raceStep(t) {
@@ -422,6 +489,8 @@ function drive(dt, t) {
   state.washed = washing;
   let top = onSand || inWater ? 24 : MAX_SPEED * (state.boost > 0 ? 1.25 : 1); // fresh tires from a pit stop make you faster for a while
   state.boost = Math.max(0, (state.boost || 0) - dt);
+  boostStep(dt, t);
+  if (state.turbo > 0) top *= BOOST.speed;
 
   // Pit stop: come to a stop in a pit box and the crew changes your tires
   const pit = PIT_BOXES.findIndex((b) => Math.abs(state.z - b.z) < 4 && Math.abs(state.x - b.x) < 6);
@@ -467,6 +536,7 @@ function drive(dt, t) {
     } else if (Math.abs(state.speed) > 0.5) gas = -Math.sign(state.speed) * 0.5; // on the car: stop
   }
 
+  if (state.turbo > 0 && gas >= 0) { gas = 1; state.speed += 45 * dt; } // boosters push the car along by themselves
   if (state.hold || state.pitT > 0) { gas = 0; steer = 0; state.speed = 0; marker.visible = false; } // waiting for the green light, or for the pit crew
 
   if (gas) {
@@ -571,13 +641,14 @@ function drive(dt, t) {
     else if (state.passedBackStraight === T) {
       state.passedBackStraight = false;
       setLaps(state.laps + 1);
-      if (state.race) continue; // in the big race, laps are counted quietly
+      if (state.race === 'tour') continue; // in the big race, laps are counted quietly
       sfx.chime();
-      showBanner(`🏁 Lap ${state.laps}!`);
+      if (state.race === T && state.laps >= RACE_LAPS) { finishRace(); continue; }
+      showBanner(state.race === T ? `🏁 Lap ${state.laps} of ${RACE_LAPS}!` : `🏁 Lap ${state.laps}!`);
       sfx.speak(`Lap ${state.laps}!`);
     }
   }
-  if (state.race) raceStep(t);
+  if (state.race === 'tour') raceStep(t);
 
   // Which place are we in?
   // The place we are in: where places overlap, the one whose middle we are closest to (for its size)
@@ -591,7 +662,7 @@ function drive(dt, t) {
     showBanner(`${zone.emoji} ${zone.name}`);
     sfx.speakOnce('zone-' + zone.id, zone.say); // each place is introduced once
   }
-  if (zone) state.zone = zone;
+  if (zone && zone !== state.zone) { state.zone = zone; if (!state.race) raceLabel(); }
 
   // Chase camera
   cameraGoal();
@@ -660,4 +731,5 @@ if (auto) {
     snapCamera();
   }
   if (params.has('race')) startRace(); // &race=1 starts the big race straight away
+  if (params.has('boost')) boost(); // &boost=1 fires the boosters straight away
 }

@@ -12,7 +12,8 @@ npm run dev
 
 The 3D game opens straight into driving as Lightning McQueen; the 🚗 button changes car.
 
-The 🏁 Race button starts the big race: from main street through every place in the world, finishing at the
+The 🏁 Race button at a speedway starts a three-lap race there (Jackson Storm and Cruz Ramirez come over for the
+Florida 500; The King and Chick Hicks race the Piston Cup). Anywhere else it starts the big race: from main street through every place in the world, finishing at the
 Piston Cup Speedway. Each checkpoint explains its place out loud. The route and the checkpoints (and what is
 said at each) are in `src/drive/tour.js`; the Florida 500 speedway is in `src/drive/florida.js`.
 

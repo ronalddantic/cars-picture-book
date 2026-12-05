@@ -11,6 +11,11 @@ import { CARS, FOLK, MORE, makeCar } from './cars.js';
 import { TRACK, FLORIDA, SPEEDWAYS, PIT_BOXES, BUTTE, DRIVEIN, TOKYO, label, rampHeight } from './world.js';
 import { lane, SIDES, nearTour } from './tour.js';
 
+export const RACE_LAPS = 3; // how long a race round a speedway is
+// Stars who come over to a speedway just for its race, and go home again afterwards.
+// Storm and Cruz are the stars of the Florida 500; The King and Chick Hicks already live at the Piston Cup.
+const VISITORS = new Map([[FLORIDA, ['storm', 'cruz']]]);
+
 export const ARENA = { x: 270, z: 200, r: 46 }; // Thunder Hollow, Miss Fritter's mud ring
 
 // id, x, z, heading (0 = facing +z / south), collider radius, what they say
@@ -174,7 +179,7 @@ export function buildNpcs(scene, world) {
     (few ? [0.4] : [0.15, 0.65]).forEach((k) => driver(route, 29 + ((i * 3) % 5), i * 0.17 + k, nextGen));
   });
   // Three racers stand on the winners' podium at each speedway
-  const [podium] = SPEEDWAYS.map((S) => S.podium.steps.map(([dx, lift]) => guest({ kind: 'park', x: S.podium.x + dx, z: S.podium.z, h: 0, h0: 0, lift }, racers)));
+  const podiums = SPEEDWAYS.map((S) => S.podium.steps.map(([dx, lift]) => guest({ kind: 'park', x: S.podium.x + dx, z: S.podium.z, h: 0, h0: 0, lift }, racers)));
   // Pit crew: two little forklifts wait at every pit box, in their team's colour
   const guido = FOLK.find((c) => c.id === 'guido');
   const crew = [];
@@ -246,29 +251,48 @@ export function buildNpcs(scene, world) {
     return best?.n || null;
   };
 
-  // ---------- The big race ----------
-  // The five stars of the Piston Cup leave their laps and race the player along the route in tour.js,
-  // through every place in the world and back to the speedway's finish line. They wait a little for a player
-  // who is far behind and hurry up when the player is far in front, so it is always a close race.
+  // ---------- Racing ----------
+  // There are three races (see startRace in main.js):
+  //  - a few laps of the Piston Cup Speedway, against everyone who laps there (The King, Chick Hicks, ...);
+  //  - a few laps of the Florida 500, where Jackson Storm and Cruz Ramirez come over to join the racers;
+  //  - the big race: the five stars of the Piston Cup leave their laps and race the player along the route in
+  //    tour.js. They wait a little for a player who is far behind and hurry up when the player is far in
+  //    front, so it is always a close race.
   const tour = SIDES.map((side) => lane(side));
-  let race = null; // { cars: who is racing, order: [specs, as they finish] }
+  const guestLane = new Map(SPEEDWAYS.map((S) => [S, lap(S, S.grid + 4)])); // visiting stars line up beside the player
+  let race = null; // { track: a speedway, or null for the big race, cars: who is racing, order: [specs, as they finish] }
   const racing = (n) => race && !n.done && race.cars.includes(n);
-  // Back to lapping the speedway. From the finish line they carry straight on; otherwise they go back where they were.
+  const laps = (n) => (n.s - n.s0) / n.route.len;
+  // Leave the usual route for a race somewhere else (goHome puts them back).
+  function leave(n, route) {
+    if (!n.home) Object.assign(n, { home: n.route, homeS: n.s });
+    n.route = route;
+    n.away = false;
+  }
+  // Back to the usual route. From the big race's finish line they carry straight on; otherwise they go back where they were.
   function goHome(n, finished) {
     n.route = n.home;
     n.home = null;
-    n.hold = false;
+    n.hold = n.touring = n.away = false;
     n.s = finished ? n.route.len - TRACK.L + 2 : n.homeS;
     n.s0 = n.s;
     n.ease = finished ? 1.5 : 0;
+    if (!finished) { const p = n.route.at(n.s); Object.assign(n, { x: p.x, z: p.z, h: p.h }); }
   }
 
   function drive(n, dt, player) {
     // Slow down politely if the player is right in front
     let want = n.speed;
-    if (racing(n)) {
+    if (racing(n) && n.touring) {
       const lead = player ? n.s - (player.progress || 0) : 0; // how far in front of the player
       want = n.hold ? 0 : n.raceSpeed * (lead > 70 ? 0.4 : lead > 25 ? 0.7 : lead < -140 ? 1.3 : lead < -50 ? 1.12 : 1);
+    } else if (race && race.cars.includes(n)) { // laps of a speedway (those who have finished keep going round)
+      want = n.hold ? 0 : n.raceSpeed;
+      for (const m of race.cars) { // no driving through the car ahead in the same lane
+        if (m === n || m.route !== n.route) continue;
+        const gap = (((m.s - n.s) % n.route.len) + n.route.len) % n.route.len;
+        if (gap > 0 && gap < 7.5) want = Math.min(want, m.v);
+      }
     } else if (race?.waiting) { // traffic waits behind the starting grid
       for (const m of race.cars) {
         const ax = m.x - n.x;
@@ -397,13 +421,18 @@ export function buildNpcs(scene, world) {
       if (swapIn <= 0 && guests.length) {
         swapIn = 5;
         const n = guests[Math.floor(Math.random() * guests.length)];
-        if (!n.fixed && (!player || Math.hypot(n.x - player.x, n.z - player.z) > 150)) recast(n);
+        if (!n.fixed && !(race && race.cars.includes(n)) && (!player || Math.hypot(n.x - player.x, n.z - player.z) > 150)) recast(n);
       }
       for (const n of npcs) {
         if (!n.active) continue;
+        if (n.away && (!player || Math.hypot(n.x - player.x, n.z - player.z) > 150)) goHome(n, false); // a visiting star slips off home when nobody is looking
         if (racing(n)) {
-          if ((n.mood = (n.mood || 0) - dt) <= 0) { n.mood = 3 + Math.random() * 3; n.raceSpeed = 30 + Math.random() * 5.5; }
-          if (n.s >= n.route.len - 0.5) { n.done = true; race.order.push(n.spec); goHome(n, true); } // over the finish line
+          if ((n.mood = (n.mood || 0) - dt) <= 0) { n.mood = 3 + Math.random() * 3; n.raceSpeed = (n.touring ? 30 : 28) + Math.random() * 5.5; }
+          if (n.touring ? n.s >= n.route.len - 0.5 : laps(n) >= RACE_LAPS) { // over the finish line
+            n.done = true;
+            race.order.push(n.spec);
+            if (n.touring) goHome(n, true);
+          }
         }
         if (n.kind === 'drive') drive(n, dt, player);
         if (n.kind === 'chase') chase(n, dt, player, events);
@@ -438,14 +467,33 @@ export function buildNpcs(scene, world) {
     pitStop(i, car, T) {
       for (const c of crew) if (c.box === i) c.job = { ...car, t: 0, T };
     },
-    // Line the racers up at the start of the route, one behind the other, and hold them there.
-    gridUp() {
-      race = { order: [], waiting: true, cars: npcs.filter((n) => n.active && !n.guest && n.route?.race === TRACK) };
-      race.cars.forEach((n, i) => {
-        Object.assign(n, { home: n.route, homeS: n.s, route: tour[i], s: 5 + i * 6.5, s0: 0, v: 0, hold: true, done: false, mood: 0, ease: 0, greeted: true });
+    // Line the racers up and hold them there. T: a speedway, for a few laps of it; nothing, for the big race.
+    gridUp(T = null) {
+      for (const n of npcs) if (n.away) goHome(n, false);
+      if (!T) { // the big race: one behind the other at the start of the route
+        race = { track: null, order: [], waiting: true, cars: npcs.filter((n) => n.active && !n.guest && n.route?.race === TRACK) };
+        race.cars.forEach((n, i) => {
+          leave(n, tour[i]);
+          Object.assign(n, { touring: true, s: 5 + i * 6.5, s0: 0 });
+        });
+      } else { // a few rows behind the speedway's start line
+        for (const id of VISITORS.get(T) || []) {
+          const n = npcs.find((q) => q.id === id && q.active);
+          if (n) leave(n, guestLane.get(T));
+        }
+        race = { track: T, order: [], waiting: true, cars: npcs.filter((n) => n.active && n.route?.race === T) };
+        const rows = new Map();
+        for (const n of race.cars) {
+          const row = rows.get(n.route) || 0;
+          rows.set(n.route, row + 1);
+          const line = n.route.len - T.L; // where the start line is along this lane
+          Object.assign(n, { s: line - 7 - row * 9, s0: line });
+        }
+      }
+      for (const n of race.cars) {
         const p = n.route.at(n.s);
-        Object.assign(n, { x: p.x, z: p.z, h: p.h });
-      });
+        Object.assign(n, { x: p.x, z: p.z, h: p.h, v: 0, hold: true, done: false, mood: 0, ease: 0, greeted: true });
+      }
     },
     go() {
       race.waiting = false;
@@ -455,12 +503,12 @@ export function buildNpcs(scene, world) {
     endRace(playerSpec) {
       if (!race) return null;
       let result = null;
-      const rest = race.cars.filter((n) => !n.done).sort((a, b) => b.s - a.s);
+      const rest = race.cars.filter((n) => !n.done).sort((a, b) => (b.s - b.s0) - (a.s - a.s0));
       if (playerSpec) {
         const all = [...race.order, playerSpec, ...rest.map((n) => n.spec)];
         result = { place: race.order.length + 1, of: all.length };
         all.slice(0, 3).forEach((spec, i) => {
-          const n = podium[i];
+          const n = podiums[Math.max(0, SPEEDWAYS.indexOf(race.track))][i];
           if (!n) return;
           if (n.fixed) scene.remove(n.g);
           else { n.g.visible = false; out.delete(n.id); }
@@ -469,7 +517,12 @@ export function buildNpcs(scene, world) {
           Object.assign(n, { id: spec.id + '*', name: spec.name, spec, g, fixed: true, near: true, line: `I am ${spec.name}. I came ${['first', 'second', 'third'][i]}!` });
         });
       }
-      for (const n of rest) goHome(n, false);
+      for (const n of race.cars) {
+        n.hold = false;
+        if (n.touring) goHome(n, false);
+        else if (n.home) n.away = true; // visiting stars stay until the player has gone
+      }
+      if (!playerSpec) for (const n of npcs) if (n.away) goHome(n, false); // race called off: straight home
       race = null;
       return result;
     },
@@ -481,9 +534,9 @@ export function buildNpcs(scene, world) {
     // The racers at a speedway and how many laps each has done since the last reset (for its scoring tower).
     // In the big race it is how far along the route they are instead (0 to 1).
     standings(T) {
-      const on = npcs.filter((n) => n.active && (n.home || n.route)?.race === T);
+      const on = npcs.filter((n) => n.active && (n.touring ? n.home : n.route)?.race === T);
       const stars = on.filter((n) => !n.guest);
-      return (stars.length ? stars : on).map((n) => ({ spec: n.spec, laps: n.home ? n.s / n.route.len : (n.s - n.s0) / n.route.len }));
+      return (stars.length > 2 ? stars : on).map((n) => ({ spec: n.spec, laps: n.touring ? n.s / n.route.len : (n.s - n.s0) / n.route.len }));
     },
     resetLaps() {
       for (const n of npcs) if (n.route) n.s0 = n.s;

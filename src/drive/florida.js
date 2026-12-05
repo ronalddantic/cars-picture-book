@@ -7,6 +7,8 @@ import { makeButte } from './falls.js';
 const X = 610;
 export const FLORIDA = {
   x: X, z: 0, L: 80, inner: 42, outer: 70, // same shape as TRACK in world.js, only bigger
+  name: 'Florida 500', place: 'florida',
+  grid: 45.5, // the player's lane on the starting grid
   lanes: [53.5, 57, 60.5, 64, 67.5], // where the racers lap (the inside of the track is left free for the big race)
   tower: { x: X + 50, z: -10 },
   podium: { x: X + 54, z: 14, steps: [[0, 2.4], [-8, 1.6], [8, 1.0]] },
