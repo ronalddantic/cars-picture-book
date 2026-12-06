@@ -49,9 +49,31 @@
         <button data-key="down" class="small">BACK</button>
         <button data-key="up" class="go">GO</button>
       </div>
+      <button id="enter" class="hidden"></button>
       <button id="boost" title="Booster">🚀</button>
       <button id="jump" title="Jump">⤴️</button>
       <button id="honk">📣</button>
+    </div>
+
+    <!-- Inside a race team's trailer -->
+    <div id="room" class="hidden">
+      <div id="room-title"></div>
+      <button id="room-out" title="Go back outside">🚪 Out</button>
+      <div id="room-acts"></div>
+      <div id="flash"></div>
+    </div>
+
+    <!-- The traffic jam puzzle -->
+    <div id="jam" class="hidden">
+      <div id="jam-title"></div>
+      <button id="jam-out" title="Go back outside">🚪 Out</button>
+      <div id="jam-bar">
+        <button id="jam-prev" title="The level before">◀</button>
+        <div id="jam-moves">Moves: 0</div>
+        <button id="jam-again" title="Start this level again">↺ Again</button>
+        <button id="jam-hint" title="Show me what to move">💡 Hint</button>
+        <button id="jam-next" title="The next level">▶</button>
+      </div>
     </div>
 
     <div id="daynight"><button id="day">☀️ Day</button><button id="night">🌙 Night</button></div>

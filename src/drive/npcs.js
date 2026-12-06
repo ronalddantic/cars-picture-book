@@ -8,13 +8,18 @@
 //    at once, so every few seconds one who is far from the player drives home and somebody new turns up.
 import * as THREE from 'three';
 import { CARS, FOLK, MORE, makeCar } from './cars.js';
-import { TRACK, FLORIDA, SPEEDWAYS, PIT_BOXES, BUTTE, DRIVEIN, TOKYO, label, rampHeight } from './world.js';
+import { TRACK, FLORIDA, SPEEDWAYS, RACES, PIT_BOXES, BUTTE, DRIVEIN, TOKYO_GP, label, rampHeight } from './world.js';
+import { circuitLane, ACROSS, DOWN } from './tokyo.js';
 import { lane, SIDES, nearTour } from './tour.js';
+import { MACK } from './trailers.js';
 
-export const RACE_LAPS = 3; // how long a race round a speedway is
-// Stars who come over to a speedway just for its race, and go home again afterwards.
-// Storm and Cruz are the stars of the Florida 500; The King and Chick Hicks already live at the Piston Cup.
-const VISITORS = new Map([[FLORIDA, ['storm', 'cruz']]]);
+export const RACE_LAPS = 3; // how long a race round a speedway is (a race can say otherwise: see TOKYO_GP)
+// Stars who come over just for a race, and go home again afterwards. Storm and Cruz are the stars of the
+// Florida 500; Lightning and Francesco raced each other through Tokyo in Cars 2. The King and Chick Hicks
+// already live at the Piston Cup.
+const VISITORS = new Map([[FLORIDA, ['storm', 'cruz']], [TOKYO_GP, ['lightning', 'francesco']]]);
+// A lane of the Tokyo circuit that counts towards its race.
+const tokyoLane = (side) => Object.assign(circuitLane(side), { race: TOKYO_GP });
 
 export const ARENA = { x: 270, z: 200, r: 46 }; // Thunder Hollow, Miss Fritter's mud ring
 
@@ -24,9 +29,10 @@ const PARKED = [
   ['guido', 9, -13.5, -0.3, 1.0, 'Pit stop! I am Guido. I change tires super fast.'],
   ['flo', -32, -12.5, 0.2, 2.2, 'Hi honey! I am Flo. Come and fill up at my café.'],
   ['ramone', 46, -15, -0.2, 2.2, 'Hey! I am Ramone. I paint cars.'],
-  ['sarge', -70, -15, 0.15, 2.0, 'Attention! I am Sarge. I am a jeep.'],
+  ['sarge', 25, 20.5, Math.PI - 0.2, 2.0, 'Attention! I am Sarge. I am a jeep.'],
   ['sally', -32, 310, Math.PI + 0.5, 2.1, 'Hi! I am Sally. I love the beach.'],
   ['fillmore', 78, 302, Math.PI - 0.6, 2.2, 'Hey, man. I am Fillmore. The ocean is groovy.'],
+  ['mack', MACK.x, MACK.z, MACK.h, 3.4, 'Hi! I am Mack, the big truck. I carry Lightning McQueen to all his races.', true], // hitched to Lightning's trailer, so he keeps still
 ];
 
 // A closed path through points [x, z]; at(s) gives the position and heading s units along it.
@@ -113,7 +119,7 @@ const turnTo = (h, goal, max) => {
 };
 
 export function buildNpcs(scene, world) {
-  const specs = [...CARS, ...FOLK];
+  const specs = [...CARS, ...FOLK, MORE.find((c) => c.id === 'mack')];
   const make = (id, scale = 1) => {
     const spec = specs.find((c) => c.id === id);
     const g = makeCar(spec);
@@ -123,8 +129,8 @@ export function buildNpcs(scene, world) {
   };
   const npcs = [];
 
-  PARKED.forEach(([id, x, z, h, r, line], i) => {
-    npcs.push({ ...make(id), kind: 'park', line, x, z, h, h0: h, phase: i * 1.7, collider: { x, z, r } });
+  PARKED.forEach(([id, x, z, h, r, line, steady], i) => {
+    npcs.push({ ...make(id), kind: 'park', line, x, z, h, h0: h, steady, phase: i * 1.7, collider: { x, z, r } });
   });
   DRIVERS.forEach(([id, route, speed, at, r, line], i) => {
     const p = route.at(at * route.len);
@@ -139,7 +145,7 @@ export function buildNpcs(scene, world) {
   const few = matchMedia('(pointer: coarse)').matches; // phones show fewer at once, to stay smooth
   const racers = MORE.filter((c) => RACING.includes(c.kind) && c.number);
   const built = new Map(); // id -> car, kept so nobody is built twice
-  const out = new Set(); // who is in the world right now
+  const out = new Set(['mack']); // who is in the world right now (Mack is always at the speedway, with Lightning's trailer)
   const guests = [];
   let playerId = null;
   // Put somebody new in this guest's place.
@@ -178,8 +184,8 @@ export function buildNpcs(scene, world) {
     const route = lap(FLORIDA, r);
     (few ? [0.4] : [0.15, 0.65]).forEach((k) => driver(route, 29 + ((i * 3) % 5), i * 0.17 + k, nextGen));
   });
-  // Three racers stand on the winners' podium at each speedway
-  const podiums = SPEEDWAYS.map((S) => S.podium.steps.map(([dx, lift]) => guest({ kind: 'park', x: S.podium.x + dx, z: S.podium.z, h: 0, h0: 0, lift }, racers)));
+  // Three racers stand on the winners' podium at each speedway, and in Tokyo
+  const podiums = new Map(RACES.map((S) => [S, S.podium.steps.map(([dx, lift]) => guest({ kind: 'park', x: S.podium.x + dx, z: S.podium.z, h: 0, h0: 0, lift }, racers))]));
   // Pit crew: two little forklifts wait at every pit box, in their team's colour
   const guido = FOLK.find((c) => c.id === 'guido');
   const crew = [];
@@ -201,10 +207,13 @@ export function buildNpcs(scene, world) {
   // Willy's Butte: racers practise on the dirt
   const dirt = ring(BUTTE.x, BUTTE.z, (BUTTE.in + BUTTE.out) / 2);
   (few ? [0.5] : [0.2, 0.7]).forEach((k) => driver(dirt, 20, k, racers));
-  // Tokyo: the World Grand Prix racers lap the block
-  const block = loop([[TOKYO.x - 45, TOKYO.z - 32], [TOKYO.x + 45, TOKYO.z - 32], [TOKYO.x + 45, TOKYO.z + 32], [TOKYO.x - 45, TOKYO.z + 32]]);
-  const worldRacers = MORE.filter((c) => c.group === 'wgp');
-  (few ? [0, 0.5] : [0, 0.25, 0.5, 0.75]).forEach((k) => driver(block, 17, k, worldRacers));
+  // Tokyo: the World Grand Prix racers lap the Grand Prix circuit, over the highway and through the tunnel,
+  // and city traffic criss-crosses it on the middle street and goes up and down the east street
+  const worldRacers = racers.filter((c) => c.group === 'wgp');
+  TOKYO_GP.lanes.forEach((side, i) => (few ? [0.3] : [0.15, 0.6]).forEach((k) => driver(tokyoLane(side), 20, k + i * 0.12, worldRacers)));
+  const cityFolk = MORE.filter((c) => c.group === 'wgp' && !c.number);
+  (few ? [0.2] : [0.2, 0.7]).forEach((k) => driver(patrol(DOWN[0] + 6, ACROSS[1], DOWN[4] - 6, ACROSS[1], 3), 13, k, cityFolk));
+  if (!few) [0.1, 0.6].forEach((k) => driver(patrol(DOWN[3], ACROSS[0], DOWN[3], ACROSS[2], 3), 12, k, cityFolk));
   // Drive-in movies: two rows of cars watching the screen
   for (const dz of [0, 17]) for (const dx of (few ? [-15, 15] : [-30, -15, 0, 15, 30])) guest({ kind: 'park', x: DRIVEIN.x + dx, z: DRIVEIN.z + dz, h: Math.PI, h0: Math.PI }, MORE);
   // Parked visitors, in whichever spots are clear
@@ -212,7 +221,9 @@ export function buildNpcs(scene, world) {
   SPOTS.filter(clear).sort((a, b) => Math.sin(a[0] * 7 + a[1]) - Math.sin(b[0] * 7 + b[1])).slice(0, few ? 7 : 16)
     .forEach(([x, z, h]) => guest({ kind: 'park', x, z, h, h0: h }, MORE));
 
-  for (const n of npcs) world.colliders.push(n.collider);
+  // Cars bump into each other as cars (a bit smaller than their circle), and only when on the same level:
+  // a car on the highway or in the tunnel is not in the way of one on the street. h: how tall they are.
+  for (const n of npcs) world.colliders.push(Object.assign(n.collider, { car: true, h: 1.8 }));
   let swapIn = 6;
 
   // Thunder Hollow: a mud ring with a wall of old tires
@@ -260,6 +271,7 @@ export function buildNpcs(scene, world) {
   //    front, so it is always a close race.
   const tour = SIDES.map((side) => lane(side));
   const guestLane = new Map(SPEEDWAYS.map((S) => [S, lap(S, S.grid + 4)])); // visiting stars line up beside the player
+  guestLane.set(TOKYO_GP, tokyoLane(TOKYO_GP.visitor));
   let race = null; // { track: a speedway, or null for the big race, cars: who is racing, order: [specs, as they finish] }
   const racing = (n) => race && !n.done && race.cars.includes(n);
   const laps = (n) => (n.s - n.s0) / n.route.len;
@@ -305,7 +317,8 @@ export function buildNpcs(scene, world) {
       const dx = player.x - n.x;
       const dz = player.z - n.z;
       const ahead = dx * Math.sin(n.h) + dz * Math.cos(n.h);
-      if (ahead > 0 && ahead < 11 && Math.abs(dx * Math.cos(n.h) - dz * Math.sin(n.h)) < 3.2) want = 0;
+      const level = Math.abs((player.y || 0) - (n.y || 0)) < 2.5; // (not when one of them is up on the highway or down in the tunnel)
+      if (level && ahead > 0 && ahead < 11 && Math.abs(dx * Math.cos(n.h) - dz * Math.sin(n.h)) < 3.2) want = 0;
     }
     n.v += Math.max(-40 * dt, Math.min(12 * dt, want - n.v));
     n.s += n.v * dt;
@@ -427,8 +440,8 @@ export function buildNpcs(scene, world) {
         if (!n.active) continue;
         if (n.away && (!player || Math.hypot(n.x - player.x, n.z - player.z) > 150)) goHome(n, false); // a visiting star slips off home when nobody is looking
         if (racing(n)) {
-          if ((n.mood = (n.mood || 0) - dt) <= 0) { n.mood = 3 + Math.random() * 3; n.raceSpeed = (n.touring ? 30 : 28) + Math.random() * 5.5; }
-          if (n.touring ? n.s >= n.route.len - 0.5 : laps(n) >= RACE_LAPS) { // over the finish line
+          if ((n.mood = (n.mood || 0) - dt) <= 0) { n.mood = 3 + Math.random() * 3; n.raceSpeed = ((n.touring ? 30 : 28) + Math.random() * 5.5) * (race.track?.pace || 1); }
+          if (n.touring ? n.s >= n.route.len - 0.5 : laps(n) >= (race.track.laps || RACE_LAPS)) { // over the finish line
             n.done = true;
             race.order.push(n.spec);
             if (n.touring) goHome(n, true);
@@ -442,19 +455,25 @@ export function buildNpcs(scene, world) {
         const still = n.kind === 'park' || (n.kind === 'chase' && n.mode === 'idle');
         // Drivers who meet a jump ramp ride up it and fly off the end, like the player does
         let air = 0;
-        if (n.kind === 'drive') {
+        let tilt = 0;
+        if (n.kind === 'drive' && n.route.yAt) { // up and down with the road: onto the highway and into the tunnel
+          n.y = air = n.route.yAt(n.s);
+          n.vy = 0;
+          tilt = -Math.atan((n.route.yAt(n.s + 1) - n.route.yAt(n.s - 1)) / 2); // nose up the ramps, down into the tunnel
+        } else if (n.kind === 'drive') {
           const ground = rampHeight(n.x, n.z);
           if (ground >= (n.y || 0)) { n.vy = ground > (n.y || 0) ? Math.min(14, (ground - (n.y || 0)) / Math.max(dt, 0.001)) : 0; n.y = ground; }
           else { n.vy = (n.vy || 0) - 30 * dt; n.y = Math.max(ground, n.y + n.vy * dt); }
           air = n.y;
         } else air = n.lift || 0; // standing on something (the podium)
         n.g.position.set(n.x, Math.sin(t * 2 + n.phase) * 0.035 + 0.035 + up * 0.9 + air, n.z);
-        n.g.rotation.y = n.h + (still ? Math.sin(t * 0.6 + n.phase) * 0.12 : 0);
-        n.g.rotation.x = -up * 0.12 - Math.max(-0.3, Math.min(0.3, (n.vy || 0) * 0.03)) * (air > 0.05 ? 1 : 0);
+        n.g.rotation.y = n.h + (still && !n.steady ? Math.sin(t * 0.6 + n.phase) * 0.12 : 0);
+        n.g.rotation.x = tilt - up * 0.12 - Math.max(-0.3, Math.min(0.3, (n.vy || 0) * 0.03)) * (air > 0.05 ? 1 : 0);
         for (const w of n.g.userData.wheels) w.rotation.x += (n.v * dt) / 0.5;
         if (n.g.userData.reel) n.g.userData.reel.rotation.x += dt * (n.mode === 'idle' ? 0.6 : 9);
         n.collider.x = n.x;
         n.collider.z = n.z;
+        n.collider.y = air;
 
         if (!player || n.kind === 'chase') continue;
         const d = Math.hypot(n.x - player.x, n.z - player.z);
@@ -508,7 +527,7 @@ export function buildNpcs(scene, world) {
         const all = [...race.order, playerSpec, ...rest.map((n) => n.spec)];
         result = { place: race.order.length + 1, of: all.length };
         all.slice(0, 3).forEach((spec, i) => {
-          const n = podiums[Math.max(0, SPEEDWAYS.indexOf(race.track))][i];
+          const n = (podiums.get(race.track) || podiums.get(TRACK))[i];
           if (!n) return;
           if (n.fixed) scene.remove(n.g);
           else { n.g.visible = false; out.delete(n.id); }

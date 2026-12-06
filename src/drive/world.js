@@ -1,10 +1,13 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { canvasTex, eyesTex, makeCar, FOLK } from './cars.js';
+import { canvasTex, eyesTex, makeCar, FOLK, MORE } from './cars.js';
 import { createKit } from './kit.js';
 import { FALLS, BRIDGE, wet, bridgeHeight, makeButte, buildFalls } from './falls.js';
 import { FLORIDA, buildFlorida } from './florida.js';
 import { nearTour } from './tour.js';
+import { CAP, buildTown } from './town.js';
+import { buildTrailers } from './trailers.js';
+import { TOKYO, TOKYO_GP, HOLES, inCity, tokyoHeight, buildTokyo } from './tokyo.js';
 
 // World layout (x = east, z = south). Town in the middle, track east, the Florida 500 further east, farm west, beach south.
 export const BOUNDS = { minX: -400, maxX: 790, minZ: -250, maxZ: 346 };
@@ -13,7 +16,8 @@ export const SAND_Z = 230;
 export const PODIUM = { x: 305, z: 20, steps: [[0, 2.4], [-8, 1.6], [8, 1.0]] };
 export const BUTTE = { x: 0, z: -88, in: 21, out: 35 }; // Willy's Butte: a dirt track around a big rock, north of town
 export const DRIVEIN = { x: -260, z: 190 }; // drive-in movies, south-west
-export const TOKYO = { x: 300, z: -175, road: 345 }; // a little neon city from Cars 2, north-east. road: x of the road down to the speedway
+export const LOT = { x: 432, z: -44, w: 34, d: 24, pad: { x: 420, z: -44 } }; // the car park beside the road from the Piston Cup to the Florida 500, where the traffic jam puzzle is (pad: drive here to play)
+export { TOKYO, TOKYO_GP }; // a neon city from Cars 2, north-east, with a highway and a tunnel (see tokyo.js)
 // Pit lane, on the infield side of the speedway's front straight. One box per team; the last (yellow) one is marked for the player.
 export const PIT = { z: 31.5, xs: [222, 240, 258, 282, 300], colors: [0xd81e1e, 0x2b6cff, 0x2aa7e0, 0x3aa845, 0xffd21f] };
 export const TRACK = { x: 270, z: 0, L: 60, inner: 38, outer: 62, name: 'Piston Cup', place: 'track', grid: 40, lanes: [44, 47.5, 51, 54.5, 58], tower: { x: 292, z: 0 }, podium: PODIUM, pit: PIT };
@@ -21,6 +25,8 @@ export const TRACK = { x: 270, z: 0, L: 60, inner: 38, outer: 62, name: 'Piston 
 export { FLORIDA };
 export const SPEEDWAYS = [TRACK, FLORIDA];
 export const PIT_BOXES = SPEEDWAYS.flatMap((S) => S.pit.xs.map((x, i) => ({ x, z: S.pit.z, color: S.pit.colors[i] })));
+// Every place with a race of a few laps: both speedways and the streets of Tokyo.
+export const RACES = [...SPEEDWAYS, TOKYO_GP];
 
 export const PLACES = [
   { id: 'town', name: 'Radiator Springs', emoji: '🏜️', x: 0, z: 0, r: 110, spawn: { x: -12, z: 0, h: Math.PI / 2 }, say: 'Welcome to Radiator Springs!' },
@@ -30,8 +36,9 @@ export const PLACES = [
   { id: 'derby', name: 'Thunder Hollow', emoji: '🚌', x: 270, z: 200, r: 62, spawn: { x: 270, z: 136, h: 0 }, say: 'This is Thunder Hollow! Miss Fritter loves to play tag.' },
   { id: 'butte', name: "Willy's Butte", emoji: '⛰️', x: BUTTE.x, z: BUTTE.z, r: 44, spawn: { x: 28, z: -88, h: 0 }, say: "This is Willy's Butte! Drive around the dirt track." },
   { id: 'movies', name: 'Drive-In Movies', emoji: '🎬', x: DRIVEIN.x, z: DRIVEIN.z, r: 62, spawn: { x: -260, z: 236, h: Math.PI }, say: 'Welcome to the drive-in! Park your car and watch the movie.' },
-  { id: 'tokyo', name: 'Tokyo', emoji: '🗼', x: TOKYO.x, z: TOKYO.z, r: 78, spawn: { x: 345, z: -98, h: Math.PI }, say: 'Konnichiwa! Welcome to Tokyo, the city of bright lights.' },
+  { id: 'tokyo', name: 'Tokyo', emoji: '🗼', x: TOKYO.x, z: TOKYO.z, r: 125, spawn: { x: 345, z: -98, h: Math.PI }, say: 'Konnichiwa! Welcome to Tokyo, the city of bright lights.' },
   { id: 'falls', name: 'Radiator Falls', emoji: '🏞️', x: FALLS.x, z: FALLS.z + 8, r: 62, spawn: { x: FALLS.x, z: FALLS.z + 62, h: Math.PI }, say: 'This is Radiator Falls! The water tumbles down the rocks and runs all the way to the sea.' },
+  { id: 'parking', name: 'Traffic Jam Puzzle', emoji: '🅿️', x: LOT.x, z: LOT.z, r: 24, spawn: { x: LOT.pad.x, z: -8, h: Math.PI }, say: 'This is the car park. Oh no, the cars are all jammed in! Drive onto the yellow ring to help them out.' },
   { id: 'farm', name: 'Tractor Farm', emoji: '🚜', x: -290, z: 0, r: 115, spawn: { x: -200, z: 0, h: -Math.PI / 2 }, say: 'Welcome to the tractor farm! Sneak up and honk to tip the tractors.' },
 ];
 
@@ -48,8 +55,11 @@ export const RAMPS = [
   { x: -262, z: 0, h: -Math.PI / 2 }, // tractor farm
   { x: FLORIDA.x - 50, z: -56, h: -Math.PI / 2 }, // Florida 500, back straight
 ];
-// How high the ground is at a spot (0 everywhere except on a ramp or the stone bridge).
-export function rampHeight(x, z) {
+// How high the ground is at a spot (0 everywhere except on a ramp, the stone bridge, or Tokyo's highway and tunnel).
+// y: how high the car is now. It only matters in Tokyo, where the street runs under the highway and over the tunnel.
+export function rampHeight(x, z, y = 0) {
+  const city = tokyoHeight(x, z, y);
+  if (city !== null) return city;
   const deck = bridgeHeight(x, z);
   if (deck) return deck;
   for (const r of RAMPS) {
@@ -61,6 +71,8 @@ export function rampHeight(x, z) {
   }
   return 0;
 }
+// The level a car is driving on (the highway, the street or the tunnel), leaving out little bumps like ramps.
+export const levelAt = (x, z, y) => tokyoHeight(x, z, y) ?? 0;
 
 // Learning stars. Add more here: { x, z, emoji, text }.
 const FACTS = [
@@ -81,6 +93,8 @@ const FACTS = [
   { x: -260, z: 174, emoji: '🎬', text: 'At a drive-in, you watch a movie from inside your car!' },
   { x: 300, z: -143, emoji: '🗼', text: 'Tokyo is a very big city in Japan. It has lots of bright lights.' },
   { x: 300, z: -210, emoji: '🌸', text: 'In spring, cherry trees in Japan are covered in pink flowers.' },
+  { x: 190, z: -200, emoji: '🛣️', text: 'A highway is a big, fast road. In Tokyo, some highways stand up high on legs, over the streets!' },
+  { x: 190, z: -167, emoji: '🚇', text: 'A tunnel is a road that goes under the ground. Lots of trains in Tokyo go through tunnels too.' },
   { x: 262, z: 27, emoji: '🔧', text: 'In a pit stop, the crew changes four tires in just a few seconds!' },
   { x: -84, z: -11, emoji: '🏛️', text: 'This is the town hall. Everyone meets here to talk and decide things together.' },
   { x: -108, z: -11, emoji: '🗿', text: 'This statue is Stanley. He found the spring and started the town of Radiator Springs.' },
@@ -91,6 +105,9 @@ const FACTS = [
   { x: FLORIDA.gate, z: 0, emoji: '🌴', text: 'Florida is a sunny place by the sea. Palm trees and oranges grow there!' },
   { x: FLORIDA.x + 40, z: 47, emoji: '🏟️', text: 'The Florida 500 is the biggest race of the year. Five hundred miles is a very, very long way!' },
   { x: FLORIDA.x + 20, z: -47, emoji: '🏆', text: 'Cruz Ramirez won the Florida 500. It was her very first race!' },
+  { x: CAP.x, z: -243, emoji: '🪨', text: 'This big rock is called the Radiator Cap. It looks just like the cap on a car radiator!' },
+  { x: 22, z: 17, emoji: '🪖', text: 'Sarge is an army jeep. He keeps his lawn very, very tidy.' },
+  { x: 74, z: 20, emoji: '🌈', text: 'Fillmore makes his own fuel from plants. He lives in a round dome.' },
   { x: -335, z: -15, emoji: '🐄', text: 'Cows say moo. In Radiator Springs, tractors say moo too!' },
 ];
 
@@ -138,7 +155,7 @@ function stadium(L, R) {
   return s;
 }
 
-function makeTractor() {
+export function makeTractor() {
   const g = new THREE.Group();
   const body = mat(0x6fa8b5);
   const dark = mat(0x1c1c20);
@@ -253,7 +270,18 @@ export function buildWorld(scene) {
   for (const o of [skyStars, moon, sunDisc, dome]) o.userData.noShadow = true;
   const lamps = [];
 
-  flat(3600, 2400, 0xdba56a, 400, 0, 0);
+  { // the desert floor, with holes where Tokyo's tunnel goes down into the ground
+    const g = new THREE.Shape();
+    g.moveTo(-1400, -1200); g.lineTo(2200, -1200); g.lineTo(2200, 1200); g.lineTo(-1400, 1200); g.closePath();
+    for (const [x0, x1, z0, z1] of HOLES) { // (drawn in x, -z: it is laid flat afterwards)
+      const hole = new THREE.Path();
+      hole.moveTo(x0, -z1); hole.lineTo(x0, -z0); hole.lineTo(x1, -z0); hole.lineTo(x1, -z1); hole.closePath();
+      g.holes.push(hole);
+    }
+    const ground = new THREE.Mesh(new THREE.ShapeGeometry(g), mat(0xdba56a, { roughness: 1 }));
+    ground.rotation.x = -Math.PI / 2;
+    put(ground, 0, 0, 0);
+  }
 
   // ---------- Roads ----------
   flat(375, 14, 0x3b3b40, -37.5, 0, 0.08); // main street: farm <-> town <-> track
@@ -458,6 +486,10 @@ export function buildWorld(scene) {
     put(label('Stanley', '#8a6a48', '#fff', 6), X, 5.6, SZ);
   }
 
+  // Shop fronts, signs, three more shops, sidewalks and the Radiator Cap rock (see town.js)
+  const neon = [];
+  buildTown(scene, { colliders, mat, label, flat, box, put, building, windowGlow, neon });
+
   // ---------- Piston Cup Speedway ----------
   const T = TRACK;
   const ring = stadium(T.L, T.outer);
@@ -493,6 +525,24 @@ export function buildWorld(scene) {
   put(new THREE.Mesh(new THREE.CylinderGeometry(2.4, 0.6, 3.2, 16), gold), T.x, 5.6, T.z);
   colliders.push({ x: T.x, z: T.z, r: 3.8 });
 
+  // Winners' podium: gold, silver and bronze steps (the cars standing on it are put there in npcs.js)
+  const podium = (W) => {
+    W.steps.forEach(([dx, h], i) => {
+      box(7.6, h, 9, [0xffc81f, 0xc9ced6, 0xc98a4a][i], W.x + dx, W.z);
+      colliders.push({ x: W.x + dx, z: W.z, r: 5 });
+      const plate = canvasTex(128, 128, (c) => {
+        c.font = '900 110px Arial Black, Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+        c.lineWidth = 12; c.strokeStyle = '#fff'; c.strokeText(String(i + 1), 64, 70);
+        c.fillStyle = '#223'; c.fillText(String(i + 1), 64, 70);
+      });
+      for (const side of [1, -1]) { // the place number, on the front and the back
+        const p = put(new THREE.Mesh(new THREE.PlaneGeometry(h * 0.9, h * 0.9), new THREE.MeshBasicMaterial({ map: plate, transparent: true })), W.x + dx, h / 2, W.z + side * 4.52);
+        if (side < 0) p.rotation.y = Math.PI;
+      }
+    });
+    put(label('Winners', '#111', '#ffd21f', 14), W.x, 9.5, W.z);
+  };
+
   // Pit lane: a strip beside the front straight with a painted box for each team (the crew are in npcs.js)
   const tyre = new THREE.TorusGeometry(0.55, 0.28, 6, 12);
   tyre.rotateX(Math.PI / 2);
@@ -509,22 +559,7 @@ export function buildWorld(scene) {
     put(label('Pit Stop', '#223', '#ffd21f', 14), mid, 7.5, P.z - 6);
     put(label('Stop here!', '#ffd21f', '#223', 7), P.xs[P.xs.length - 1], 4.2, P.z - 6);
 
-    // Winners' podium: gold, silver and bronze steps (the cars standing on it are put there in npcs.js)
-    const W = S.podium;
-    W.steps.forEach(([dx, h], i) => {
-      box(7.6, h, 9, [0xffc81f, 0xc9ced6, 0xc98a4a][i], W.x + dx, W.z);
-      colliders.push({ x: W.x + dx, z: W.z, r: 5 });
-      const plate = canvasTex(128, 128, (c) => {
-        c.font = '900 110px Arial Black, Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
-        c.lineWidth = 12; c.strokeStyle = '#fff'; c.strokeText(String(i + 1), 64, 70);
-        c.fillStyle = '#223'; c.fillText(String(i + 1), 64, 70);
-      });
-      for (const side of [1, -1]) { // the place number, on the front and the back
-        const p = put(new THREE.Mesh(new THREE.PlaneGeometry(h * 0.9, h * 0.9), new THREE.MeshBasicMaterial({ map: plate, transparent: true })), W.x + dx, h / 2, W.z + side * 4.52);
-        if (side < 0) p.rotation.y = Math.PI;
-      }
-    });
-    put(label('Winners', '#111', '#ffd21f', 14), W.x, 9.5, W.z);
+    podium(S.podium);
   }
 
   // Grandstand with a crowd
@@ -644,94 +679,11 @@ export function buildWorld(scene) {
     put(label('Drive-In Movies', '#b03fa0', '#fff', 22), D.x, 36, D.z - 42);
   }
 
-  // ---------- Tokyo ----------
-  {
-    const K = TOKYO;
-    flat(164, 134, 0x2a2c38, K.x, K.z - 5, 0.05);
-    const neon = (w, h, d, color, x, z, y) => put(new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.9 })), x, y, z);
-    const tower = (x, z, w, d, h, glow) => {
-      building(w, h, d, 0x3a3f5c, x, z);
-      for (let y = 5; y < h - 1; y += 6) neon(w + 0.3, 1, d + 0.3, glow, x, z, y);
-      neon(w * 0.5, 3, d * 0.5, glow, x, z, h + 1.5);
-    };
-    const glows = [0xff3fa8, 0x2fd4ff, 0xffd21f, 0x7ee03a, 0xff7a1f];
-    const middle = [[-12, -8, 30], [12, -8, 22], [-12, 8, 18], [12, 8, 36]];
-    middle.forEach(([dx, dz, h], i) => tower(K.x + dx, K.z + dz, 16, 11, h, glows[i]));
-    [[-68, -25, 26], [-68, 22, 16], [68, -25, 20], [68, 22, 30], [-30, -52, 24], [30, -52, 34]].forEach(([dx, dz, h], i) => tower(K.x + dx, K.z + dz, 13, 13, h, glows[(i + 2) % 5]));
-
-    // Bright signs on the middle towers, facing the street
-    ['東京', 'レース', 'GO!', 'WGP'].forEach((text, i) => {
-      const [dx, dz] = middle[i];
-      const sign = canvasTex(256, 112, (c, w, h) => {
-        c.fillStyle = '#14162a'; c.fillRect(0, 0, w, h);
-        c.strokeStyle = '#' + glows[(i + 1) % 5].toString(16).padStart(6, '0'); c.lineWidth = 10; c.strokeRect(5, 5, w - 10, h - 10);
-        c.fillStyle = c.strokeStyle; c.font = '900 70px Arial Black, "Hiragino Sans", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
-        c.fillText(text, w / 2, h / 2 + 4);
-      });
-      const m = put(new THREE.Mesh(new THREE.PlaneGeometry(12, 5.2), new THREE.MeshBasicMaterial({ map: sign })), K.x + dx, 10, K.z + dz + Math.sign(dz) * 5.75);
-      if (dz < 0) m.rotation.y = Math.PI;
-    });
-
-    // The street: a loop around the middle block, with white dashes
-    const street = 0x3d3f4d;
-    for (const dz of [-32, 32]) flat(102, 12, street, K.x, K.z + dz, 0.07);
-    for (const dx of [-45, 45]) flat(12, 76, street, K.x + dx, K.z, 0.07);
-    const marks = [];
-    for (let x = -40; x <= 40; x += 8) marks.push([K.x + x, K.z - 32, 0], [K.x + x, K.z + 32, 0]);
-    for (let z = -24; z <= 24; z += 8) marks.push([K.x - 45, K.z + z, 1], [K.x + 45, K.z + z, 1]);
-    for (let z = -110; z <= -62; z += 8) marks.push([K.road, z, 1]); // and down the road to the speedway
-    const markMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(3.4, 0.02, 0.4), new THREE.MeshBasicMaterial({ color: 0xffffff }), marks.length);
-    marks.forEach(([x, z, turn], i) => { m4.makeRotationY(turn ? Math.PI / 2 : 0).setPosition(x, 0.13, z); markMesh.setMatrixAt(i, m4); });
-    scene.add(markMesh);
-
-    // The road from the speedway's back corner straight up into the city, lined with red lanterns
-    flat(12, 66, 0x3b3b40, K.road, -85, 0.075);
-    for (let i = 0; i < 5; i++) flat(1.4, 6, 0xffffff, K.road - 4.8 + i * 2.4, K.z + 55, 0.12); // zebra crossing at the gate
-    const posts = [];
-    for (let z = -64; z >= -108; z -= 11) posts.push([K.road - 7.5, z], [K.road + 7.5, z]);
-    const postMesh2 = new THREE.InstancedMesh(new THREE.BoxGeometry(0.3, 4.4, 0.3), mat(0x26262c), posts.length);
-    const lanterns = new THREE.InstancedMesh(new THREE.SphereGeometry(0.75, 10, 8), new THREE.MeshStandardMaterial({ color: 0xff4a3a, emissive: 0xff2a1a, emissiveIntensity: 1 }), posts.length);
-    posts.forEach(([x, z], i) => { m4.makeTranslation(x, 2.2, z); postMesh2.setMatrixAt(i, m4); m4.makeScale(1, 1.25, 1).setPosition(x, 4.9, z); lanterns.setMatrixAt(i, m4); });
-    scene.add(postMesh2, lanterns);
-
-    // Torii gate where the road comes in
-    for (const sx of [-9, 9]) { box(1.6, 14, 1.6, 0xd81e1e, K.road + sx, K.z + 60); colliders.push({ x: K.road + sx, z: K.z + 60, r: 1.6 }); }
-    box(26, 1.6, 2.2, 0xd81e1e, K.road, K.z + 60, 14.5);
-    box(21, 1.2, 1.8, 0xd81e1e, K.road, K.z + 60, 11.5);
-    put(label('Tokyo', '#ff3fa8', '#fff', 14), K.road, 19, K.z + 60);
-
-    // Tokyo Tower: red and white, the tallest thing around
-    [[7, 5, 14, 0xe0342b], [5, 3.4, 12, 0xf5f0e6], [3.4, 2, 12, 0xe0342b], [2, 0.7, 14, 0xf5f0e6], [0.5, 0.1, 8, 0xe0342b]].reduce((y, [rb, rt, h, color]) => {
-      put(new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, 4), mat(color, { flatShading: true })), K.x, y + h / 2, K.z - 62).rotation.y = Math.PI / 4;
-      return y + h;
-    }, 0);
-    colliders.push({ x: K.x, z: K.z - 62, r: 6.5 });
-
-    // A pagoda in the corner
-    [[10, 0], [7.6, 5.2], [5.4, 10.4]].forEach(([w, y]) => {
-      box(w, 4.2, w, 0xf5f0e6, K.x - 68, K.z + 48, y + 2.1);
-      box(w + 3.4, 0.9, w + 3.4, 0xc0271d, K.x - 68, K.z + 48, y + 4.7);
-    });
-    put(new THREE.Mesh(new THREE.ConeGeometry(1, 3, 4), mat(0xffc81f)), K.x - 68, 17.4, K.z + 48);
-    colliders.push({ x: K.x - 68, z: K.z + 48, r: 7 });
-
-    // Cherry trees in bloom
-    const blossom = mat(0xffb7d5, { flatShading: true });
-    [[-52, 50], [-20, 50], [18, 50], [-76, -50], [76, -50], [76, 50], [-76, 0], [0, -46]].forEach(([dx, dz], i) => {
-      const x = K.x + dx;
-      const z = K.z + dz;
-      put(new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.5, 3.4, 6), mat(0x6b4a3a)), x, 1.7, z);
-      put(new THREE.Mesh(new THREE.IcosahedronGeometry(2.6 + (i % 3) * 0.4, 0), blossom), x, 4.8, z);
-      put(new THREE.Mesh(new THREE.IcosahedronGeometry(1.7, 0), blossom), x + 1.6, 4, z + 0.8);
-      colliders.push({ x, z, r: 1 });
-    });
-  }
-
   // ---------- Radiator Falls, the river and the stone bridge ----------
   buildFalls(scene, { colliders, animated, lamps, rand, kit, mat, label, GREEN });
 
   // ---------- Guard rails ----------
-  // rail(x1, z1, x2, z2) puts a solid steel rail along a line. Add more here.
+  // rail(x1, z1, x2, z2) puts a steel rail along a line. Add more here. Rails are low: a car can jump over them.
   const railSpots = [];
   const postSpots = [];
   const rail = (x1, z1, x2, z2) => {
@@ -740,7 +692,7 @@ export function buildWorld(scene) {
     const ry = Math.atan2(z1 - z2, x2 - x1);
     for (let i = 0; i < n; i++) railSpots.push({ x: x1 + ((x2 - x1) * (i + 0.5)) / n, z: z1 + ((z2 - z1) * (i + 0.5)) / n, y: 0.55, ry, s: [len / n + 0.05, 0.75, 0.3] });
     for (let i = 0; i <= n; i++) postSpots.push([x1 + ((x2 - x1) * i) / n, z1 + ((z2 - z1) * i) / n]);
-    for (let d = 0; d <= len; d += 2.2) colliders.push({ x: x1 + ((x2 - x1) * d) / len, z: z1 + ((z2 - z1) * d) / len, r: 0.7 });
+    for (let d = 0; d <= len; d += 2.2) colliders.push({ x: x1 + ((x2 - x1) * d) / len, z: z1 + ((z2 - z1) * d) / len, r: 0.7, h: 1.1 });
   };
   // A rail round part of a circle, from angle a0 to a1 (0 = east, PI / 2 = south).
   const railArc = (cx, cz, r, a0, a1) => {
@@ -773,6 +725,7 @@ export function buildWorld(scene) {
     }
     railArc(BUTTE.x, BUTTE.z, BUTTE.out + 1.8, Math.PI + 0.45, Math.PI * 2 - 0.45); // the far side of Willy's Butte
     buildFlorida(scene, { colliders, animated, kit, mat, label, flat, box, put, rail, railArc, stadium, GREEN });
+    buildTokyo(scene, { colliders, mat, label, flat, box, put, building, rail, podium });
     kit.add('rail', railSpots, { long: true, tint: { grey: 0xe3e8ee } });
     const posts = new THREE.InstancedMesh(new THREE.BoxGeometry(0.34, 1.05, 0.34), mat(0x8a929c), postSpots.length);
     postSpots.forEach(([x, z], i) => { m4.makeTranslation(x, 0.52, z); posts.setMatrixAt(i, m4); });
@@ -794,6 +747,9 @@ export function buildWorld(scene) {
       scene.add(mesh);
     });
   }
+
+  // ---------- Race team trailers, in the middle of both speedways (see trailers.js) ----------
+  const trailers = buildTrailers(scene, { colliders, animated, label });
 
   // ---------- Ready-made scenery (see kit.js) ----------
   {
@@ -836,7 +792,7 @@ export function buildWorld(scene) {
     // Tokyo: a skyline of tall buildings behind the neon streets
     const skyline = [[], [], [], [], [], []];
     for (let i = 0; i < 9; i++) skyline[i % 6].push({ x: TOKYO.x - 88 + i * 22, z: -284 - rand() * 22, ry: Math.floor(rand() * 4) * Math.PI / 2, s: [26, 20 + rand() * 16, 26] });
-    for (let i = 0; i < 7; i++) skyline[(i + 3) % 6].push({ x: 428 + rand() * 20, z: -250 + i * 22, ry: Math.floor(rand() * 4) * Math.PI / 2, s: [26, 18 + rand() * 16, 26] });
+    for (let i = 0; i < 7; i++) skyline[(i + 3) % 6].push({ x: 440 + rand() * 20, z: -250 + i * 22, ry: Math.floor(rand() * 4) * Math.PI / 2, s: [26, 18 + rand() * 16, 26] });
     'abcdef'.split('').forEach((n, i) => kit.add(`low-detail-building-${n}`, skyline[i], { tint: { colormap: 0x8f9ad0 }, glow: 0.3 }));
   }
 
@@ -862,7 +818,9 @@ export function buildWorld(scene) {
     const r = 18 + rand() * 16;
     if (Math.abs(x - T.x) < 110 && z > -140) continue;
     if (Math.hypot(x - BUTTE.x, z - BUTTE.z) < r + BUTTE.out + 6 || Math.abs(x - TOKYO.x) < 86 + r) continue; // keep the new places clear
+    if (inCity(x, z, r + 6)) { for (let k = 0; k < 4; k++) rand(); continue; } // and the streets of Tokyo
     if (Math.hypot(x - FALLS.x, z - FALLS.z + 30) < r + 85 || wet(x, z, r + 10)) continue; // and the falls and the river
+    if (Math.abs(x - CAP.x) < 75) { for (let k = 0; k < 4; k++) rand(); continue; } // nothing in front of the Radiator Cap (the dice are still rolled, so the rest of the desert stays put)
     mesa(x, z, r, 22 + rand() * 26);
     colliders.push({ x, z, r: r * 0.95 });
   }
@@ -909,15 +867,17 @@ export function buildWorld(scene) {
     const inTown = x > -128 && x < 85 && Math.abs(z) < 48;
     const inTrack = Math.abs(x - T.x) < T.L + T.outer + 8 && Math.abs(z) < T.outer + 32;
     const inFarm = x < -185 && Math.abs(z) < 105;
-    const inNew = Math.hypot(x - BUTTE.x, z - BUTTE.z) < BUTTE.out + 5 || (Math.abs(x - DRIVEIN.x) < 64 && Math.abs(z - DRIVEIN.z) < 54) || (Math.abs(x - TOKYO.x) < 86 && Math.abs(z - TOKYO.z + 5) < 70) || (Math.abs(x - TOKYO.road) < 11 && z < -50 && z > -125);
+    const inNew = Math.hypot(x - BUTTE.x, z - BUTTE.z) < BUTTE.out + 5 || (Math.abs(x - DRIVEIN.x) < 64 && Math.abs(z - DRIVEIN.z) < 54) || inCity(x, z, 6) || (Math.abs(x - TOKYO.road) < 11 && z < -50 && z > -125);
     const atFalls = wet(x, z, 14) || Math.hypot(x - FALLS.x, z - FALLS.z) < 50;
     return !(inNew || atFalls || nearTour(x, z, 10) || nearRamp(x, z) || onRoad || inTown || inTrack || inFarm || z > SAND_Z - 4 || Math.hypot(x - 270, z - 200) < 58 || colliders.some((c) => Math.hypot(c.x - x, c.z - z) < c.r + room));
   };
+  const inLot = (x, z) => (Math.abs(x - LOT.x) < LOT.w / 2 + 5 && Math.abs(z - LOT.z) < LOT.d / 2 + 5) || inCity(x, z, 8); // keep the car park and Tokyo clear
   const cacti = [[], []];
   for (let i = 0; i < 80; i++) {
     const x = BOUNDS.minX + rand() * 800;
     const z = BOUNDS.minZ + rand() * 470;
     if (!open(x, z)) continue;
+    if (inLot(x, z)) { rand(); rand(); continue; } // (the dice are still rolled, so the rest of the desert stays put)
     cacti[i % 3 ? 0 : 1].push({ x, z, ry: rand() * 6.3, s: 6 + rand() * 4 });
     colliders.push({ x, z, r: 1 });
   }
@@ -933,10 +893,48 @@ export function buildWorld(scene) {
     const big = k < 6 && rand() < 0.6;
     const size = big ? 6 + rand() * 7 : 2 + rand() * 2.5;
     if (!open(x, z, big ? size * 0.5 + 3 : 2)) continue;
+    if (inLot(x, z)) { rand(); continue; }
     rocks[k].push({ x, z, ry: rand() * 6.3, s: size });
     if (big) colliders.push({ x, z, r: size * (k < 3 ? 0.36 : 0.32) });
   }
   rockNames.forEach((n, i) => kit.add(n, rocks[i], { tint: GREEN.rock }));
+
+  // ---------- The car park ----------
+  // Five cars are stuck in a jam here. Drive onto the yellow ring to play the traffic jam puzzle (see jam.js).
+  {
+    const L = LOT;
+    flat(L.w, L.d, 0x3b3b40, L.x, L.z, 0.07);
+    for (let i = 0; i <= 6; i++) for (const s of [-1, 1]) flat(0.3, 6, 0xf5f0e6, L.x - 3 + i * 3.2, L.z + s * (L.d / 2 - 3.4), 0.1); // parking spaces, top and bottom
+    box(L.w, 0.5, 0.6, 0xd8cdb8, L.x, L.z - L.d / 2 - 0.3); // a kerb along the back and the far end; the side by the road is open
+    for (let x = -15; x <= 15; x += 5) colliders.push({ x: L.x + x, z: L.z - L.d / 2 - 0.3, r: 1.2 });
+    flat(10, 24, 0x3b3b40, L.pad.x, (L.z + L.d / 2 - 7) / 2, 0.07); // the way in from the road
+    box(0.6, 0.5, L.d + 1.2, 0xd8cdb8, L.x + L.w / 2 + 0.3, L.z);
+    for (let z = -10; z <= 10; z += 5) colliders.push({ x: L.x + L.w / 2 + 0.3, z: L.z + z, r: 1.2 });
+    [['sheriff', 3, -2.6, Math.PI / 2], ['mia', 8.6, -3.2, 0], ['lizzie', 3.6, 2.6, Math.PI / 2], ['finn', 9, 3.4, Math.PI], ['holley', 13.2, 0, Math.PI]].forEach(([id, dx, dz, h]) => {
+      const car = makeCar(MORE.find((c) => c.id === id));
+      car.rotation.y = h;
+      put(car, L.x + dx, 0.03, L.z + dz);
+      colliders.push({ x: L.x + dx, z: L.z + dz, r: 2.1 });
+    });
+    box(0.5, 8, 0.5, 0x8a929c, L.x - L.w / 2 + 1, L.z - L.d / 2 - 1.5);
+    colliders.push({ x: L.x - L.w / 2 + 1, z: L.z - L.d / 2 - 1.5, r: 0.8 });
+    const P = canvasTex(128, 128, (c) => {
+      c.fillStyle = '#1565d8'; c.beginPath(); c.roundRect(0, 0, 128, 128, 22); c.fill();
+      c.lineWidth = 8; c.strokeStyle = '#fff'; c.beginPath(); c.roundRect(8, 8, 112, 112, 16); c.stroke();
+      c.fillStyle = '#fff'; c.font = '900 100px Arial Black, Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('P', 64, 70);
+    });
+    box(4.4, 4.4, 0.4, 0x1565d8, L.x - L.w / 2 + 1, L.z - L.d / 2 - 1.5, 9);
+    for (const s of [-1, 1]) {
+      const face = put(new THREE.Mesh(new THREE.PlaneGeometry(4.2, 4.2), new THREE.MeshBasicMaterial({ map: P })), L.x - L.w / 2 + 1, 9, L.z - L.d / 2 - 1.5 + s * 0.22);
+      if (s < 0) face.rotation.y = Math.PI;
+    }
+    put(label('Traffic Jam Puzzle', '#1565d8', '#fff', 16), L.x, 7.5, L.z);
+    const ringMesh = put(new THREE.Mesh(new THREE.RingGeometry(2.4, 3.2, 32), new THREE.MeshBasicMaterial({ color: 0xffd21f, transparent: true, opacity: 0.85, depthWrite: false })), L.pad.x, 0.14, L.pad.z);
+    ringMesh.rotation.x = -Math.PI / 2;
+    ringMesh.userData.noShadow = true;
+    animated.push((t) => ringMesh.scale.setScalar(1 + Math.sin(t * 4) * 0.08));
+    put(label('🧩 Play here!', '#ffd21f', '#223', 8), L.pad.x, 4, L.pad.z);
+  }
 
   // ---------- Learning stars ----------
   const starShape = new THREE.Shape();
@@ -968,6 +966,7 @@ export function buildWorld(scene) {
   return Object.assign(api, {
     wet,
     colliders,
+    trailers,
     stars,
     tractors,
     setNight(night) {
@@ -976,6 +975,7 @@ export function buildWorld(scene) {
       dome.material.map = night ? nightSky : daySky;
       cloudMat.color.set(night ? 0x8fa0d8 : 0xffffff);
       windowGlow.emissiveIntensity = night ? 1 : 0;
+      for (const m of neon) m.emissiveIntensity = night ? 1.5 : 0.25;
       hemi.color.set(night ? 0x7f95e6 : 0xffffff);
       hemi.groundColor.set(night ? 0x2a2f55 : 0xd9a066);
       hemi.intensity = night ? 0.7 : 1.1;

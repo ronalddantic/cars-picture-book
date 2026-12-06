@@ -166,3 +166,52 @@ html.short #jump { width: 58px; height: 58px; font-size: 24px; bottom: 112px; ri
 #boost.on { background: #ffd21f; box-shadow: 0 0 22px 8px rgba(255, 170, 30, .8); }
 @media (pointer: coarse) { #boost { bottom: 150px; right: 220px; } }
 html.short #boost { width: 58px; height: 58px; font-size: 24px; bottom: 112px; right: 170px; border-width: 4px; }
+
+/* ---------- Doors: the button that offers the way into a trailer or the puzzle ---------- */
+#enter {
+  position: absolute; left: 50%; bottom: 96px; transform: translateX(-50%); white-space: nowrap;
+  border: 5px solid #fff; border-radius: 999px; background: #3dbb55; color: #fff; font-size: clamp(18px, 2.6vw, 28px); font-weight: 800;
+  padding: 10px 28px; box-shadow: 0 6px 0 rgba(0, 0, 0, .25); animation: knock 1s infinite;
+}
+@keyframes knock { 50% { transform: translateX(-50%) scale(1.07); } }
+@media (pointer: coarse) { #enter { bottom: 150px; } }
+html.short #enter { bottom: 20px; font-size: 16px; padding: 6px 18px; border-width: 3px; }
+
+/* ---------- Inside a trailer, and the traffic jam puzzle ---------- */
+#hud.inside > :not(#banner) { display: none; }
+body.inside #daynight { display: none; }
+#room, #jam { position: fixed; inset: 0; pointer-events: none; }
+#room button, #jam button { pointer-events: auto; }
+#room-title, #jam-title {
+  position: absolute; top: 12px; left: 14px; padding: 8px 16px; border: 3px solid #fff; border-radius: 16px;
+  background: rgba(255, 255, 255, .9); color: #223; font-size: clamp(16px, 2.2vw, 24px); font-weight: 800; box-shadow: 0 4px 0 rgba(0, 0, 0, .2);
+}
+#room-out, #jam-out {
+  position: absolute; top: 12px; right: 14px; padding: 8px 18px; border: 3px solid #fff; border-radius: 16px;
+  background: #e0483e; color: #fff; font-size: clamp(16px, 2.2vw, 24px); font-weight: 800; box-shadow: 0 4px 0 rgba(0, 0, 0, .2);
+}
+#room-acts, #jam-bar { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); display: flex; gap: 12px; align-items: center; }
+#room-acts button {
+  display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 104px; padding: 8px 10px 10px;
+  border: 5px solid #fff; border-radius: 24px; background: rgba(255, 255, 255, .92); color: #223; font-size: 15px; font-weight: 800;
+  white-space: nowrap; box-shadow: 0 6px 0 rgba(0, 0, 0, .25);
+}
+#room-acts button b { font-size: 40px; line-height: 1.1; }
+#room-acts button:active { transform: translateY(4px); }
+#room-acts button.on { background: #ffd21f; border-color: #ffd21f; transform: translateY(4px); box-shadow: 0 2px 0 rgba(0, 0, 0, .25), 0 0 22px 6px rgba(255, 210, 31, .7); }
+#flash { position: absolute; inset: 0; opacity: 0; }
+#flash.go { animation: flash .35s; }
+@keyframes flash { 0% { opacity: .9; } 100% { opacity: 0; } }
+#jam-bar button, #jam-moves {
+  border: 4px solid #fff; border-radius: 18px; background: rgba(255, 255, 255, .92); color: #223; font-size: clamp(16px, 2.2vw, 24px); font-weight: 800;
+  padding: 10px 18px; white-space: nowrap; box-shadow: 0 5px 0 rgba(0, 0, 0, .25);
+}
+#jam-bar button:active { transform: translateY(4px); }
+#jam-bar #jam-hint { background: #ffd21f; }
+#jam-moves { background: #e3f6e6; }
+html.short #room-acts { gap: 8px; bottom: 8px; }
+html.short #room-acts button { min-width: 76px; padding: 3px 6px 5px; font-size: 12px; border-width: 3px; border-radius: 16px; }
+html.short #room-acts button b { font-size: 26px; }
+html.short #room-title, html.short #jam-title, html.short #room-out, html.short #jam-out { top: 6px; font-size: 14px; padding: 4px 10px; border-width: 2px; }
+html.short #jam-bar { gap: 6px; bottom: 6px; }
+html.short #jam-bar button, html.short #jam-moves { font-size: 14px; padding: 5px 10px; border-width: 3px; }

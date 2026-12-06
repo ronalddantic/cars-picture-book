@@ -78,7 +78,39 @@ function noise({ dur = 0.5, vol = 0.2, from = 800, to = 800, q = 1 }) {
   src.start(t);
 }
 
+// Background tunes (see sfx.music), played a note at a time.
+let song = null;
+const DISCO = [220, 262, 330, 392, 330, 262, 294, 392, 220, 262, 330, 440, 392, 330, 294, 262];
+const LULLABY = [392, 330, 392, 330, 349, 294, 349, 294, 330, 262, 330, 392, 349, 294, 262, 0];
+const TUNES = {
+  disco: [125, (i) => { // a thumping beat, a bouncy bass and a twinkly tune on top
+    if (i % 4 === 0) tone({ from: 150, to: 45, dur: 0.16, vol: 0.45 });
+    if (i % 4 === 2) noise({ dur: 0.05, vol: 0.07, from: 7000, to: 7000 });
+    if (i % 8 === 4) noise({ dur: 0.12, vol: 0.12, from: 1800, to: 1200 });
+    if (i % 2 === 0) tone({ type: 'square', from: [110, 110, 131, 98][(i >> 3) % 4], dur: 0.11, vol: 0.07 });
+    tone({ type: 'triangle', from: DISCO[i % 16] * (i % 32 < 16 ? 2 : 3), dur: 0.1, vol: 0.09 });
+  }],
+  lullaby: [520, (i) => { // slow and soft, like a music box
+    const f = LULLABY[i % 16];
+    if (f) { tone({ from: f * 2, dur: 0.9, vol: 0.08 }); tone({ from: f, dur: 0.9, vol: 0.05 }); }
+  }],
+};
+
 export const sfx = {
+  // Start a tune ('disco' or 'lullaby'), or stop the music with nothing.
+  music(name) {
+    if (song) clearInterval(song);
+    song = null;
+    if (!ctx || !TUNES[name]) return;
+    const [ms, play] = TUNES[name];
+    let i = 0;
+    song = setInterval(() => play(i++), ms);
+  },
+  snore() { noise({ dur: 1.3, vol: 0.07, from: 260, to: 110, q: 3 }); },
+  scrub() { noise({ dur: 0.45, vol: 0.12, from: 1500, to: 3200, q: 0.8 }); },
+  click() { noise({ dur: 0.07, vol: 0.25, from: 5000, to: 2500 }); },
+  fanfare() { [392, 523, 659, 784, 659, 1047].forEach((f, i) => tone({ type: 'triangle', from: f, dur: i === 5 ? 0.6 : 0.16, vol: 0.2, delay: i * 0.14 })); },
+  slide() { tone({ type: 'triangle', from: 320, to: 420, dur: 0.09, vol: 0.14 }); },
   pop() { tone({ from: 500, to: 900, dur: 0.12, vol: 0.2 }); },
   boing() { tone({ type: 'triangle', from: 200, to: 520, dur: 0.3, vol: 0.25 }); },
   splash() { noise({ dur: 0.6, vol: 0.3, from: 2500, to: 500 }); },

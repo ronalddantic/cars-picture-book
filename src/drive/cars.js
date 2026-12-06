@@ -45,9 +45,16 @@ export function canvasTex(w, h, draw) {
 
 const css = (hex) => '#' + new THREE.Color(hex).getHexString();
 
-// Windshield eyes. style: 'lash' | 'calm' | 'wide' (optional).
+// Windshield eyes. style: 'lash' | 'calm' | 'wide' (optional), or 'closed' for fast asleep.
 export function eyesTex(irisColor, lidColor, angry = false, style = '') {
   return canvasTex(256, 96, (c, w, h) => {
+    if (style === 'closed') {
+      c.fillStyle = lidColor;
+      c.fillRect(0, 0, w, h);
+      c.strokeStyle = '#111'; c.lineWidth = 7; c.lineCap = 'round';
+      for (const cx of [76, 180]) { c.beginPath(); c.arc(cx, 44, 30, 0.15 * Math.PI, 0.85 * Math.PI); c.stroke(); }
+      return;
+    }
     c.fillStyle = '#fff';
     c.fillRect(0, 0, w, h);
     for (const cx of [76, 180]) {
@@ -292,7 +299,7 @@ const SHAPES = {
     wheels: { r: 0.56, x: 0.96, zf: 1.5, zr: -1.5 },
   },
   mater: {
-    w: 1.9, bevel: 0.05,
+    w: 1.9, bevel: 0.05, long: 1.22,
     body: [[-2.2, 0.5], [2.15, 0.5], [2.2, 1.06], [1.0, 1.12], [-2.2, 1.0]],
     cab: { w: 1.7, pts: [[1.0, 1.1], [0.72, 2.02], [-0.35, 2.02], [-0.45, 1.05]] },
     mouth: [2.22, 0.78, 1.6, 0.54], rim: 0x9a8a70,
@@ -332,14 +339,14 @@ const SHAPES = {
     wheels: { r: 0.4, x: 1.0, zf: 1.5, zr: -1.5 },
   },
   sarge: {
-    w: 1.8, bevel: 0.04, side: [3.0, 0.5, 0.84],
+    w: 1.8, bevel: 0.04, long: 1.15, side: [3.0, 0.5, 0.84],
     body: [[-1.9, 0.5], [1.9, 0.5], [1.95, 1.1], [0.7, 1.14], [-1.9, 1.14]],
     cab: { w: 1.6, pts: [[0.7, 1.12], [0.55, 1.95], [-0.7, 1.95], [-0.8, 1.12]] },
     mouth: [1.97, 0.8, 1.4, 0.44], rim: 0x4d5c2a, tailY: 0.95,
     wheels: { r: 0.52, x: 0.98, zf: 1.25, zr: -1.25 },
   },
   fillmore: {
-    w: 1.9, bevel: 0.12, side: [3.6, 0.7, 0.86], tailY: 0.95,
+    w: 1.9, bevel: 0.12, long: 1.35, side: [3.6, 0.7, 0.86], tailY: 0.95,
     body: [[-2.1, 0.4], [2.05, 0.4], [2.15, 0.7], [2.1, 1.25], [-2.1, 1.25]],
     cab: { w: 1.86, pts: [[2.08, 1.22], [1.75, 2.3], [-1.9, 2.3], [-2.1, 1.22]] },
     mouth: [2.17, 0.8, 1.4, 0.46], rim: 0xffffff,
@@ -352,11 +359,18 @@ const SHAPES = {
     mouth: [2.34, 0.7, 1.5, 0.46], rim: 0xd9d9de,
   },
   fritter: { // school bus
-    w: 2.1, bevel: 0.08, shadow: 1.3, tailY: 1.1,
+    w: 2.1, bevel: 0.08, long: 1.35, shadow: 1.3, tailY: 1.1,
     body: [[-3.0, 0.5], [2.9, 0.5], [3.0, 0.8], [2.95, 1.35], [1.9, 1.4], [-3.0, 1.4]],
     cab: { w: 2.06, pts: [[1.9, 1.38], [1.7, 2.6], [-2.9, 2.6], [-3.0, 1.38]] },
     mouth: [3.02, 0.9, 1.7, 0.6], rim: 0x444850,
     wheels: { r: 0.6, x: 1.08, zf: 1.9, zr: -1.9 },
+  },
+  mack: { // semi truck: a long nose, a tall cab with a bunk behind it, and a bare frame at the back for the trailer
+    w: 2.7, bevel: 0.1, shadow: 1.55, tailY: 1.05, side: false,
+    body: [[-3.6, 0.8], [3.3, 0.8], [3.4, 1.0], [3.4, 2.15], [3.2, 2.35], [1.3, 2.45], [-1.2, 2.45], [-1.2, 1.3], [-3.6, 1.3]],
+    cab: { w: 2.6, pts: [[1.3, 2.42], [1.0, 3.8], [-1.2, 3.8], [-1.2, 2.42]] },
+    mouth: [3.74, 0.98, 2.1, 0.5], rim: 0xd9d9de,
+    wheels: { r: 0.68, x: 1.22, zf: 2.3, zr: -1.55 },
   },
   frank: { // combine harvester
     w: 2.6, bevel: 0.1, shadow: 1.3, tailY: 1.6,
@@ -551,6 +565,35 @@ const EXTRAS = {
     box(2.3, 0.3, 0.3, dark, 0, 0.6, 3.05); // battering bumper
     for (const z of [0.9, -0.2, -1.3]) box(2.12, 0.06, 0.5, dark, 0, 1.0, z); // black stripes
   },
+  mack({ g, box, paint, accent, dark, wheel }) {
+    const chrome = std(0xdfe3ea, { metalness: 0.7, roughness: 0.25 });
+    const lamp = std(0xfff6c9, { roughness: 0.2 });
+    const amber = std(0xffa81f, { emissive: 0xff8a00, emissiveIntensity: 0.6 });
+    box(2.95, 0.56, 0.5, chrome, 0, 0.98, 3.48); // big chrome bumper (his smile is on it)
+    box(1.5, 1.05, 0.12, chrome, 0, 1.85, 3.42); // grille
+    for (let i = 0; i < 4; i++) box(1.3, 0.07, 0.14, dark, 0, 1.5 + i * 0.24, 3.43);
+    box(0.5, 0.14, 0.5, chrome, 0, 2.5, 3.0); // bonnet badge
+    for (const s of [-1, 1]) {
+      box(0.44, 0.44, 0.1, lamp, s * 1.02, 1.8, 3.42); // headlights
+      box(0.56, 0.2, 1.9, paint, s * 1.3, 1.55, 2.3); // wings over the front wheels
+      const stack = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 3.3, 10), chrome); // tall exhaust pipes
+      stack.position.set(s * 1.2, 2.95, -1.36);
+      g.add(stack);
+      const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 1.5, 14), chrome); // fuel tanks under the doors
+      tank.rotation.x = Math.PI / 2;
+      tank.position.set(s * 1.1, 0.98, 0.3);
+      g.add(tank);
+      box(0.3, 0.06, 0.06, dark, s * 1.4, 3.2, 1.05); // mirrors
+      box(0.1, 0.62, 0.3, dark, s * 1.56, 3.05, 1.05);
+      box(0.62, 0.62, 0.05, dark, s * 1.22, 0.72, -3.72); // mud flaps
+      wheel(s * 1.22, -2.95); // a second pair of back wheels
+    }
+    box(2.74, 0.16, 1.05, paint, 0, 3.9, 0.85).rotation.x = 0.2; // the peak of his cap, over the windshield
+    box(2.3, 0.42, 1.9, paint, 0, 3.98, -0.2); // and the cap itself
+    for (const x of [-0.9, -0.45, 0, 0.45, 0.9]) box(0.16, 0.1, 0.12, amber, x, 4.22, 0.74); // roof lights
+    box(2.66, 0.18, 2.4, accent, 0, 2.56, 0.04); // white stripe round the cab
+    box(1.5, 0.12, 1.5, dark, 0, 1.36, -2.6); // the plate the trailer sits on
+  },
   frank({ g, box, accent, dark, paint }) {
     box(5.6, 0.9, 1.0, paint, 0, 0.75, 3.1); // the wide cutter on the front
     const reel = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 5.4, 6), accent);
@@ -587,23 +630,29 @@ const KIND_EXTRAS = {
 };
 
 // Builds a low-poly car. Front of the car points toward +Z, origin on the ground.
-export function makeCar(spec) {
+// tow: Mack pulls Lightning's trailer behind him (see towStep).
+export function makeCar(spec, { tow = false } = {}) {
   const d = SHAPES[spec.id] || SHAPES[KIND_SHAPE[spec.kind]] || SHAPES.lightning;
   const g = new THREE.Group();
+  const long = d.long || 1; // trucks, vans and buses are stretched: longer than a car, on the same wheels
+  const shell = new THREE.Group(); // everything but the wheels (which have to stay round)
+  shell.scale.z = long;
+  g.add(shell);
+  g.userData.paint = spec.color;
   const paint = std(spec.color, { roughness: 0.2, metalness: 0.15 }); // glossy, like a toy
   const accent = std(spec.accent, { roughness: 0.4 });
   const dark = std(0x15161a, { roughness: 0.6 });
   const box = (w, h, dp, mat, x, y, z) => {
     const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, dp), mat);
     m.position.set(x, y, z);
-    g.add(m);
+    shell.add(m);
     return m;
   };
 
   // Body, cabin and side windows
-  g.add(slab(d.body, d.w, paint, d.bevel));
-  g.add(slab(d.cab.pts, d.cab.w, paint, d.bevel));
-  g.add(slab(inset(d.cab.pts), d.cab.w + 0.03, dark, 0));
+  shell.add(slab(d.body, d.w, paint, d.bevel));
+  shell.add(slab(d.cab.pts, d.cab.w, paint, d.bevel));
+  shell.add(slab(inset(d.cab.pts), d.cab.w + 0.03, dark, 0));
 
   // Windshield eyes (the Cars look!), laid along the windshield slope
   const [zb, yb] = d.cab.pts[0];
@@ -615,13 +664,14 @@ export function makeCar(spec) {
   );
   eyes.position.set(0, (yb + yt) / 2 + Math.sin(lean) * 0.02, (zb + zt) / 2 + Math.cos(lean) * 0.02);
   eyes.rotation.x = -lean;
-  g.add(eyes);
+  shell.add(eyes);
+  g.userData.eyes = eyes; // so they can be closed for a nap (see room.js)
 
   // Mouth on the front bumper
   const [mz, my, mw, mh] = d.mouth;
   const mouth = new THREE.Mesh(new THREE.PlaneGeometry(mw, mh), new THREE.MeshBasicMaterial({ map: mouthTex(spec), transparent: true }));
   mouth.position.set(0, my, mz);
-  g.add(mouth);
+  shell.add(mouth);
 
   // Wheels
   const wh = { r: 0.5, x: 1.0, zf: 1.4, zr: -1.4, ...d.wheels };
@@ -631,23 +681,24 @@ export function makeCar(spec) {
   hubGeo.rotateZ(Math.PI / 2);
   const hubMat = std(d.rim, { metalness: 0.5, roughness: 0.3 });
   const wheels = [];
-  for (const [x, z] of [[-wh.x, wh.zf], [wh.x, wh.zf], [-wh.x, wh.zr], [wh.x, wh.zr]]) {
+  const wheel = (x, z) => {
     const w = new THREE.Mesh(wheelGeo, dark);
-    w.position.set(x, wh.r, z);
+    w.position.set(x, wh.r, z * long);
     w.add(new THREE.Mesh(hubGeo, hubMat));
     g.add(w);
     wheels.push(w);
-  }
+  };
+  for (const [x, z] of [[-wh.x, wh.zf], [wh.x, wh.zf], [-wh.x, wh.zr], [wh.x, wh.zr]]) wheel(x, z);
   g.userData.wheels = wheels;
 
   // Side artwork + numbers
-  if (DECALS[spec.id] || (spec.livery && spec.livery !== 'plain')) {
+  if (d.side !== false && (DECALS[spec.id] || (spec.livery && spec.livery !== 'plain'))) {
     for (const s of [-1, 1]) {
       const [sw, shh, sy] = d.side || [3.4, 0.5, 0.68];
       const p = new THREE.Mesh(new THREE.PlaneGeometry(sw, shh), new THREE.MeshBasicMaterial({ map: sideTex(spec, -s), transparent: true }));
       p.position.set(s * (d.w / 2 + 0.006), sy, 0);
       p.rotation.y = (s * Math.PI) / 2;
-      g.add(p);
+      shell.add(p);
     }
   }
   if (spec.number && spec.type !== 'formula') {
@@ -655,7 +706,7 @@ export function makeCar(spec) {
     const roof = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 1.0), new THREE.MeshBasicMaterial({ map: numberTex(spec), transparent: true }));
     roof.position.set(0, ry + 0.012, (rz + d.cab.pts[2][0]) / 2);
     roof.rotation.set(-Math.PI / 2, 0, Math.PI);
-    g.add(roof);
+    shell.add(roof);
   }
 
   // Tail lights
@@ -664,7 +715,8 @@ export function makeCar(spec) {
   if (spec.type === 'formula') box(0.2, 0.2, 0.05, tail, 0, 0.55, rearZ);
   else for (const s of [-1, 1]) box(d.w * 0.19, 0.13, 0.05, tail, s * d.w * 0.31, d.tailY || 0.84, rearZ);
 
-  (EXTRAS[spec.id] || KIND_EXTRAS[spec.kind])?.({ g, box, paint, accent, dark, spec });
+  (EXTRAS[spec.id] || KIND_EXTRAS[spec.kind])?.({ g: shell, box, paint, accent, dark, spec, wheel });
+  Object.assign(g.userData, shell.userData); // (Frank's spinning blades)
 
   // Soft blob shadow
   const shadow = new THREE.Mesh(
@@ -674,7 +726,141 @@ export function makeCar(spec) {
   shadow.rotation.x = -Math.PI / 2;
   shadow.scale.set(0.62 * (d.shadow || 1), d.shadow || 1, 1);
   shadow.position.y = 0.2;
-  g.add(shadow);
+  shell.add(shadow);
 
+  if (tow && spec.id === 'mack') { // hitch up Lightning's trailer; it swings on the plate behind the cab
+    const trailer = makeTrailer(TEAM.lightning);
+    const hitch = new THREE.Group();
+    hitch.position.z = -2.6;
+    hitch.add(trailer);
+    g.add(hitch);
+    g.userData.hitch = hitch;
+    wheels.push(...trailer.userData.wheels);
+  }
+  return g;
+}
+
+// Each frame, for a truck pulling a trailer: the trailer swings out as the cab turns and is pulled straight again
+// as it rolls along. turn: how fast the cab is turning (radians a second); speed: how fast it is going.
+export function towStep(car, turn, speed, dt) {
+  const hitch = car.userData.hitch;
+  if (!hitch) return;
+  const a = hitch.rotation.y - (turn + (Math.abs(speed) / 8) * Math.sin(hitch.rotation.y)) * dt;
+  hitch.rotation.y = Math.max(-0.6, Math.min(0.6, a));
+}
+
+// ---------- Race team trailers ----------
+// The paint job of each team's trailer. The same trailers stand at the speedways, where you can go inside (trailers.js).
+export const TEAM = {
+  lightning: { color: 0xd81e1e, accent: 0xffd21f, number: '95', name: 'Lightning McQueen', art: 'bolt' },
+  king: { color: 0x2aa7e0, accent: 0xffd21f, number: '43', name: 'The King', art: 'crown' },
+  chick: { color: 0x3aa845, accent: 0xffe24a, number: '86', name: 'Chick Hicks', art: 'stripes' },
+  mater: { color: 0x8a5a2b, accent: 0x5fb4a8, number: '', name: 'Mater', art: 'hook' },
+  storm: { color: 0x1b1c24, accent: 0x2b6cff, number: '20', name: 'Jackson Storm', art: 'slash' },
+  cruz: { color: 0xffc917, accent: 0x1565d8, number: '51', name: 'Cruz Ramirez', art: 'wave' },
+  francesco: { color: 0xf5f0e6, accent: 0xd81e1e, number: '1', name: 'Francesco', art: 'flag' },
+};
+
+// The picture on the side of a trailer, drawn rear (x = 0) to front (x = w). dir mirrors it for the other side.
+function trailerTex(team, dir) {
+  return canvasTex(1024, 320, (c, w, h) => {
+    const X = (x) => (dir > 0 ? x : w - x);
+    const a = css(team.accent);
+    const poly = (pts, fill) => {
+      c.fillStyle = fill;
+      c.beginPath();
+      pts.forEach(([x, y], i) => (i ? c.lineTo(X(x), y) : c.moveTo(X(x), y)));
+      c.closePath();
+      c.fill();
+    };
+    if (team.art === 'bolt') { // a big lightning bolt, nose to tail
+      poly([[60, 250], [470, 120], [420, 190], [800, 90], [740, 165], [1000, 110], [640, 270], [700, 200], [330, 290], [390, 215]], '#ff8a1f');
+      poly([[110, 240], [450, 140], [405, 200], [770, 110], [715, 175], [930, 130], [650, 250], [705, 190], [350, 272], [405, 205]], a);
+    }
+    if (team.art === 'crown') { poly([[0, 250], [w, 250], [w, 290], [0, 290]], a); poly([[0, 30], [w, 30], [w, 44], [0, 44]], '#ffffff'); }
+    if (team.art === 'stripes') { poly([[0, 230], [w, 180], [w, 220], [0, 280]], a); poly([[0, 292], [w, 232], [w, 248], [0, 310]], '#ffffff'); }
+    if (team.art === 'hook') { c.fillStyle = '#5e3716'; [[120, 90, 46], [330, 250, 36], [560, 70, 30], [760, 240, 50], [930, 80, 34]].forEach(([x, y, r]) => { c.beginPath(); c.arc(X(x), y, r, 0, Math.PI * 2); c.fill(); }); poly([[0, 270], [w, 270], [w, 296], [0, 296]], a); }
+    if (team.art === 'slash') { poly([[560, 320], [760, 0], [860, 0], [660, 320]], a); poly([[700, 320], [900, 0], [940, 0], [740, 320]], '#8fa3bd'); poly([[0, 280], [560, 280], [545, 304], [0, 304]], a); }
+    if (team.art === 'wave') { c.strokeStyle = a; c.lineWidth = 46; c.lineCap = 'round'; c.beginPath(); c.moveTo(X(40), 250); c.bezierCurveTo(X(330), 20, X(650), 330, X(984), 90); c.stroke(); }
+    if (team.art === 'flag') { poly([[0, 0], [w, 0], [w, 36], [0, 36]], '#1f9a4a'); poly([[0, 284], [w, 284], [w, 320], [0, 320]], a); }
+    c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
+    const dark = team.color > 0x808080 && team.art !== 'bolt' ? '#1c2030' : '#111';
+    if (team.number) {
+      c.font = 'italic 900 190px Arial Black, Arial, sans-serif';
+      c.lineWidth = 22; c.strokeStyle = dark; c.strokeText(team.number, X(215), 150);
+      c.fillStyle = team.art === 'bolt' ? '#fff' : a; c.fillText(team.number, X(215), 150);
+    }
+    c.font = 'italic 900 84px Arial Black, Arial, sans-serif';
+    const tx = team.number ? 660 : 512;
+    c.lineWidth = 16; c.strokeStyle = dark; c.strokeText(team.name, X(tx), 70, 600);
+    c.fillStyle = '#fff'; c.fillText(team.name, X(tx), 70, 600);
+  });
+}
+
+// A race team's trailer. The hitch pin is at the origin and the trailer stretches back along -Z; userData.rear is where
+// its back doors are. open: parked with its legs down, the back doors wide open, a ramp down and the lights on inside.
+export function makeTrailer(team, { open = false, len = 11 } = {}) {
+  const g = new THREE.Group();
+  const W = 2.9;
+  const H = 3.3;
+  const Y = 1.45; // how high the floor is
+  const rear = 0.6 - len;
+  const mid = 0.6 - len / 2;
+  const paint = std(team.color, { roughness: 0.45 });
+  const accent = std(team.accent, { roughness: 0.4 });
+  const dark = std(0x15161a, { roughness: 0.6 });
+  const chrome = std(0xdfe3ea, { metalness: 0.7, roughness: 0.25 });
+  const box = (w, h, dp, mat, x, y, z) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, dp), mat);
+    m.position.set(x, y, z);
+    g.add(m);
+    return m;
+  };
+  box(W, H, len, paint, 0, Y + H / 2, mid);
+  box(W + 0.06, 0.16, len + 0.06, chrome, 0, Y + 0.08, mid); // bright rails along the bottom and the top
+  box(W + 0.06, 0.12, len + 0.06, chrome, 0, Y + H - 0.06, mid);
+  box(1.0, 0.3, len - 1.6, dark, 0, Y - 0.15, mid - 0.4); // frame underneath
+  for (const s of [-1, 1]) {
+    const art = new THREE.Mesh(new THREE.PlaneGeometry(len - 0.3, H - 0.4), new THREE.MeshBasicMaterial({ map: trailerTex(team, -s), transparent: true }));
+    art.position.set(s * (W / 2 + 0.008), Y + H / 2, mid);
+    art.rotation.y = (s * Math.PI) / 2;
+    g.add(art);
+    box(0.3, 0.9, 0.06, dark, s * 1.2, 0.85, rear - 0.25); // mud flaps
+    box(0.5, 0.22, 0.06, std(0xff3b30, { emissive: 0xaa1010, emissiveIntensity: 0.6 }), s * 1.05, Y - 0.2, rear - 0.02); // tail lights
+  }
+  box(W, 0.18, 0.18, chrome, 0, Y - 0.3, rear + 0.05); // back bumper
+  const tyre = new THREE.CylinderGeometry(0.66, 0.66, 0.5, 18);
+  tyre.rotateZ(Math.PI / 2);
+  const hub = new THREE.CylinderGeometry(0.33, 0.33, 0.54, 10);
+  hub.rotateZ(Math.PI / 2);
+  const wheels = [];
+  for (const z of [rear + 1.3, rear + 2.75]) for (const s of [-1, 1]) {
+    const w = new THREE.Mesh(tyre, dark);
+    w.position.set(s * 1.2, 0.66, z);
+    w.add(new THREE.Mesh(hub, chrome));
+    g.add(w);
+    wheels.push(w);
+  }
+  if (open) {
+    for (const s of [-1, 1]) {
+      box(0.16, Y, 0.16, chrome, s * 1.0, Y / 2, -0.9); // legs
+      box(0.5, 0.08, 0.5, dark, s * 1.0, 0.04, -0.9);
+      const door = box(0.1, H - 0.2, W / 2, paint, s * (W / 2 + 0.55), Y + H / 2, rear - 0.5); // back doors, swung right round
+      door.rotation.y = s * 0.75;
+    }
+    const inside = new THREE.Mesh(new THREE.PlaneGeometry(W - 0.3, H - 0.3), new THREE.MeshBasicMaterial({ color: 0xffe9a8 })); // lights on inside
+    inside.rotation.y = Math.PI;
+    inside.position.set(0, Y + H / 2, rear - 0.02);
+    g.add(inside);
+    g.userData.glow = inside.material;
+    const ramp = box(W - 0.4, 0.14, 4.6, chrome, 0, Y / 2, rear - 2.2); // the ramp up to the door
+    ramp.rotation.x = -Math.atan2(Y, 4.4);
+    box(W - 1.2, 0.02, 4.4, accent, 0, Y / 2 + 0.085, rear - 2.2).rotation.x = ramp.rotation.x;
+  } else box(W - 0.2, H - 0.3, 0.06, std(0xe9edf2, { roughness: 0.4 }), 0, Y + H / 2, rear - 0.02); // closed back doors
+  const shadow = new THREE.Mesh(new THREE.PlaneGeometry(W + 1.2, len + 1.2), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.22, depthWrite: false }));
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.position.set(0, 0.2, mid);
+  if (!open) g.add(shadow); // parked ones cast a real shadow instead
+  Object.assign(g.userData, { wheels, rear });
   return g;
 }

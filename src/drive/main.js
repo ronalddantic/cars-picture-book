@@ -1,8 +1,12 @@
 import * as THREE from 'three';
-import { CARS, FOLK, MORE, makeCar, shine } from './cars.js';
+import { CARS, FOLK, MORE, makeCar, shine, towStep } from './cars.js';
 
 const ALL = [...CARS, ...FOLK, ...MORE]; // everyone can be driven
-import { buildWorld, PLACES, BOUNDS, TRACK, SPEEDWAYS, SAND_Z, PIT_BOXES, rampHeight } from './world.js';
+import { buildWorld, PLACES, BOUNDS, TRACK, SPEEDWAYS, RACES, TOKYO_GP, SAND_Z, PIT_BOXES, LOT, rampHeight, levelAt } from './world.js';
+import { ceilingAt, inTunnel, TUNNEL } from './tokyo.js';
+import { trailerAt, TRAILERS } from './trailers.js';
+import { buildRoom } from './room.js';
+import { buildJam } from './jam.js';
 import { underFalls } from './falls.js';
 import { buildNpcs, RACE_LAPS } from './npcs.js';
 import { buildTower } from './tower.js';
@@ -22,16 +26,23 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
 shine(renderer, scene);
 const camera = new THREE.PerspectiveCamera(60, 1, 0.5, 1600);
+let room = null; // inside a trailer (room.js)
+let jam = null; // the traffic jam puzzle (jam.js)
 function resize() {
   renderer.setSize(view.w, view.h, false);
   camera.aspect = view.w / view.h;
   camera.updateProjectionMatrix();
+  room?.fit(camera.aspect);
+  jam?.fit(camera.aspect);
 }
 onLayout(resize);
 resize();
 
 const world = buildWorld(scene);
 const npcs = buildNpcs(scene, world);
+room = buildRoom(scene.environment, (text) => showBanner(text));
+jam = buildJam(scene.environment, (text) => showBanner(text));
+resize();
 const towers = SPEEDWAYS.map((S) => [S, buildTower(scene, world, S.tower.x, S.tower.z)]); // a scoring tower at each speedway
 
 // ---------- Day / night ----------
@@ -55,7 +66,7 @@ setNight(night);
 // ---------- Game state ----------
 const MAX_SPEED = 42;
 const state = {
-  mode: 'menu', // 'menu' | 'drive'
+  mode: 'menu', // 'menu' | 'drive' | 'room' (inside a trailer) | 'jam' (the traffic jam puzzle)
   car: null,
   spec: null,
   x: 0, z: 0, heading: 0, speed: 0,
@@ -112,7 +123,7 @@ function start(spec) {
   state.spec = spec;
   picker.set(spec.id);
   sfx.setCharacter(spec.id);
-  state.car = makeCar(spec);
+  state.car = makeCar(spec, { tow: true });
   state.car.rotation.order = 'YXZ'; // turn first, then tip the nose up or down
   state.car.add(headlights);
   fitFlames(state.car);
@@ -125,7 +136,7 @@ function start(spec) {
   $('menu').classList.add('hidden');
   $('hud').classList.remove('hidden');
   const how = isTouch ? 'Touch where you want to go, and your car drives there!' : 'Hold the mouse button down where you want to go, or use the arrow keys. Press space to honk!';
-  $('hint').textContent = isTouch ? '👆 touch where you want to go   ·   find the ⭐ stars' : '🖱️ hold the mouse button where you want to go   ·   ⬆️⬇️⬅️➡️ also drive   ·   SPACE honk   ·   B boost';
+  $('hint').textContent = isTouch ? '👆 touch where you want to go   ·   find the ⭐ stars' : '🖱️ hold the mouse button where you want to go   ·   ⬆️⬇️⬅️➡️ also drive   ·   SPACE honk   ·   B boost   ·   E doors';
   $('hint').style.opacity = 1;
   setTimeout(() => { $('hint').style.opacity = 0; }, 9000);
   greeting = `Hi ${spec.name}! Welcome to Radiator Springs! ${how}`;
@@ -189,7 +200,13 @@ const KEYS = {
   ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
 };
 addEventListener('keydown', (e) => {
+  if (state.mode === 'room' || state.mode === 'jam') { // Escape (or E again) goes back outside; H is a hint in the puzzle
+    if (e.code === 'Escape' || e.code === 'KeyE') (state.mode === 'room' ? leaveRoom : leaveJam)();
+    if (e.code === 'KeyH' && state.mode === 'jam') jam.hint();
+    return;
+  }
   if (state.mode !== 'drive') return;
+  if (e.code === 'KeyE' && !e.repeat) state.door?.go();
   if (KEYS[e.code]) { input[KEYS[e.code]] = true; pointer.on = false; e.preventDefault(); } // keys take over until the mouse moves again
   if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) honk(); }
   if (e.code === 'KeyB' || e.code === 'Enter') { e.preventDefault(); if (!e.repeat) boost(); }
@@ -218,9 +235,14 @@ scene.add(marker);
     pointer.x = (ax / view.w) * 2 - 1;
     pointer.y = 1 - (ay / view.h) * 2;
   };
-  cv.addEventListener('pointerdown', (e) => { aim(e); pointer.on = true; });
-  cv.addEventListener('pointermove', aim);
-  for (const ev of ['pointerup', 'pointercancel']) addEventListener(ev, () => { pointer.on = false; });
+  cv.addEventListener('pointerdown', (e) => {
+    aim(e);
+    if (state.mode === 'drive') pointer.on = true;
+    if (state.mode === 'room') room.tap(); // inside a trailer: tap for a hop and a honk
+    if (state.mode === 'jam') { cv.setPointerCapture?.(e.pointerId); jam.down(pointer.x, pointer.y); } // in the puzzle: pick a car up
+  });
+  cv.addEventListener('pointermove', (e) => { aim(e); if (state.mode === 'jam') jam.move(pointer.x, pointer.y); });
+  for (const ev of ['pointerup', 'pointercancel']) addEventListener(ev, () => { pointer.on = false; if (state.mode === 'jam') jam.up(); });
   cv.addEventListener('pointerleave', () => { pointer.on = false; });
 }
 document.querySelectorAll('.pad button').forEach((b) => {
@@ -304,6 +326,7 @@ function fitFlames(car) { // at the back of whichever car is being driven, big o
   flames.scale.setScalar(Math.max(1, tall / 2.2));
   flames.visible = false;
   car.add(flames);
+  state.long = Math.max(0, -carBox.min.z - 3); // how much longer than a car it is (Mack and his trailer): the camera stands further back
 }
 function boost() {
   if (state.mode !== 'drive' || state.hold || state.pitT > 0 || state.turbo > 0 || state.turboWait > 0) return;
@@ -364,8 +387,9 @@ function aimAt(i) { // show the way to checkpoint i
 }
 
 // Which race the Race button starts depends on where you are: at a speedway it is a few laps of that
-// speedway; anywhere else it is the big race. The button says which.
-const raceHere = () => SPEEDWAYS.find((S) => S.place === state.zone?.id) || null;
+// speedway, in Tokyo it is the Tokyo Grand Prix; anywhere else it is the big race. The button says which.
+const raceHere = () => RACES.find((S) => S.place === state.zone?.id) || null;
+const lapsOf = (S) => S.laps || RACE_LAPS;
 function raceLabel() {
   const S = raceHere();
   $('race').textContent = `🏁 ${S ? S.name : 'Big race'}!`;
@@ -374,8 +398,8 @@ let raceTimers = [];
 function startRace() {
   const S = raceHere();
   cancelRace();
-  const p = S ? { x: S.x - 6, z: S.z + S.grid } : MIDDLE.at(START.s);
-  Object.assign(state, { x: p.x, z: p.z, heading: S ? Math.PI / 2 : START.h, speed: 0, y: 0, vy: 0, climb: 0, air: 0, pitch: 0, passedBackStraight: false, progress: START.s });
+  const p = S ? S.start || { x: S.x - 6, z: S.z + S.grid, h: Math.PI / 2 } : { ...MIDDLE.at(START.s), h: START.h };
+  Object.assign(state, { x: p.x, z: p.z, heading: p.h, speed: 0, y: 0, vy: 0, climb: 0, air: 0, pitch: 0, passedBackStraight: false, progress: START.s });
   state.zone = S ? PLACES.find((q) => q.id === S.place) : PLACES[0];
   state.race = S || 'tour';
   state.hold = true;
@@ -383,13 +407,15 @@ function startRace() {
   if (S) setLaps(0);
   npcs.gridUp(S);
   if (!S) aimAt(0);
+  if (S?.gates) aimAtGate(0);
   placeCar();
   snapCamera();
   $('race').classList.add('on');
   $('race').textContent = '✖ Stop race';
   const at = (ms, fn) => raceTimers.push(setTimeout(fn, ms));
-  showBanner(S ? `🏁 ${S.name}: ${RACE_LAPS} laps! Get ready...` : '🏁 The big race! Get ready...');
-  sfx.speak(S ? `The ${S.name}! ${RACE_LAPS} laps. Get ready.` : 'The big race! Drive to every yellow light, all the way to the Piston Cup. Get ready.');
+  showBanner(S ? `🏁 ${S.name}: ${lapsOf(S)} laps! Get ready...` : '🏁 The big race! Get ready...');
+  sfx.speak(S === TOKYO_GP ? `The ${S.name}! Up on the highway, down through the tunnel, and criss-cross through the city. ${lapsOf(S)} laps. Get ready.`
+    : S ? `The ${S.name}! ${lapsOf(S)} laps. Get ready.` : 'The big race! Drive to every yellow light, all the way to the Piston Cup. Get ready.');
   const wait = S ? 2600 : 4200;
   ['🔴 3', '🔴 2', '🟡 1'].forEach((text, i) => at(wait + i * 1000, () => { showBanner(text); sfx.pop(); }));
   at(wait + 3000, () => { state.hold = false; npcs.go(); showBanner('🟢 GO!'); sfx.vroom(); sfx.speak(S ? 'Go!' : `Go! First stop: ${placeOf(STOPS[0]).name}!`); });
@@ -438,6 +464,86 @@ function raceStep(t) {
   setTimeout(() => sfx.speak(`${stop.say} ${ahead.finish ? 'Now race to the finish line!' : `Next stop: ${placeOf(ahead).name}!`}`), 300);
 }
 
+// The Tokyo Grand Prix: drive through each gate in turn (the beam of light shows the way, up on the highway
+// and down in the tunnel too), then over the start line. That is one lap.
+function aimAtGate(i) {
+  const g = TOKYO_GP.gates[i];
+  state.gate = i;
+  beacon.position.set(g.x, g.y, g.z);
+  beacon.visible = arrow.visible = true;
+}
+function gateStep(t, prevX) {
+  const g = TOKYO_GP.gates[state.gate];
+  beacon.children[1].scale.setScalar(1 + Math.sin(t * 5) * 0.12);
+  arrow.position.set(state.x, state.y + 4.6 + Math.sin(t * 6) * 0.2, state.z);
+  arrow.rotation.y = Math.atan2(g.x - state.x, g.z - state.z);
+  if (state.hold || Math.abs(state.y - g.y) > 2.5) return; // (the right level: on the highway, in the tunnel, ...)
+  if (g.finish) { // over the line
+    if ((prevX - g.x) * (state.x - g.x) > 0 || Math.abs(state.z - g.z) > 8) return;
+    setLaps(state.laps + 1);
+    sfx.chime();
+    if (state.laps >= lapsOf(TOKYO_GP)) { finishRace(); return; }
+    showBanner(`🏁 Lap ${state.laps} of ${lapsOf(TOKYO_GP)}!`);
+    sfx.speak(`Lap ${state.laps}! One more!`);
+  } else {
+    if (Math.hypot(g.x - state.x, g.z - state.z) > 10) return;
+    sfx.chime();
+    showBanner(g.say);
+  }
+  aimAtGate((state.gate + 1) % TOKYO_GP.gates.length);
+}
+
+// ---------- Going inside: the trailers and the traffic jam puzzle ----------
+// Both are little scenes of their own (room.js and jam.js), drawn instead of the world while the car is in them.
+function goIn(mode) {
+  state.mode = mode;
+  state.speed = state.turbo = 0;
+  state.door = null;
+  pointer.on = false;
+  for (const k in input) input[k] = false;
+  sfx.engine(-1);
+  flames.visible = marker.visible = headlights.visible = false;
+  $('enter').classList.add('hidden');
+  $('hud').classList.add('inside');
+  document.body.classList.add('inside');
+  $(mode).classList.remove('hidden');
+}
+function comeOut(x, z, heading) {
+  $(state.mode).classList.add('hidden');
+  $('hud').classList.remove('inside');
+  document.body.classList.remove('inside');
+  headlights.visible = true;
+  Object.assign(state, { mode: 'drive', x, z, heading, speed: 0, y: 0, vy: 0, climb: 0, air: 0, pitch: 0, left: true }); // left: do not go straight back in
+  placeCar();
+  snapCamera();
+  sfx.pop();
+}
+function enterRoom(T) {
+  goIn('room');
+  room.enter(T, state.car, state.spec.id);
+}
+function leaveRoom() {
+  const T = room.inside;
+  room.leave();
+  scene.add(state.car);
+  comeOut(T.x, T.z + 13, 0); // back down the ramp, facing away from the trailer
+}
+function startJam() {
+  goIn('jam');
+  jam.start(state.spec);
+}
+function leaveJam() {
+  jam.stop();
+  comeOut(LOT.pad.x - 8, LOT.pad.z, -Math.PI / 2);
+}
+$('enter').onclick = () => state.door?.go();
+$('room-out').onclick = leaveRoom;
+$('jam-out').onclick = leaveJam;
+$('jam-prev').onclick = () => jam.go(-1);
+$('jam-next').onclick = () => jam.go(1);
+$('jam-again').onclick = () => jam.again();
+$('jam-hint').onclick = () => jam.hint();
+
 function honk() {
   sfx.honk();
   hello(npcs.honk(state), true);
@@ -468,8 +574,16 @@ function placeCar() {
 let camUp = 0; // for testing: &up=40 lifts the camera for a bird's-eye view
 function cameraGoal() {
   fwd.set(Math.sin(state.heading), 0, Math.cos(state.heading));
-  camTarget.set(state.x - fwd.x * (13 + camUp), 6.5 + camUp + state.y * 0.5, state.z - fwd.z * (13 + camUp));
-  lookAt.set(state.x + fwd.x * 5, 1.6 + state.y * 0.7, state.z + fwd.z * 5);
+  const tunnel = inTunnel(state.x, state.z, state.y);
+  const far = (tunnel ? 10 : 13) + camUp + (state.long || 0);
+  const level = levelAt(state.x, state.z, state.y); // up on the highway or down in the tunnel, the camera comes too
+  const hop = state.y - level; // (but only half way up a jump, so the car is seen flying)
+  camTarget.set(state.x - fwd.x * far, level + 6.5 + camUp + (state.long || 0) * 0.4 + hop * 0.5, state.z - fwd.z * far);
+  lookAt.set(state.x + fwd.x * 5, level + 1.6 + hop * 0.7, state.z + fwd.z * 5);
+  // Keep under the roof in the tunnel and under the highway, and between the tunnel walls
+  const roof = Math.min(ceilingAt(state.x, state.z, state.y) ?? Infinity, ceilingAt(camTarget.x, camTarget.z, state.y) ?? Infinity);
+  if (roof < Infinity) camTarget.y = Math.min(camTarget.y, roof - 0.9);
+  if (tunnel) camTarget.z = THREE.MathUtils.clamp(camTarget.z, TUNNEL.z - 4.8, TUNNEL.z + 4.8);
 }
 function snapCamera() {
   cameraGoal();
@@ -548,7 +662,9 @@ function drive(dt, t) {
   if (state.speed > top) state.speed = Math.max(top, state.speed - 40 * dt);
   state.speed = Math.max(-14, state.speed);
 
-  state.heading += steer * 2.1 * dt * THREE.MathUtils.clamp(state.speed / 9, -1, 1);
+  const turn = steer * 2.1 * THREE.MathUtils.clamp(state.speed / 9, -1, 1);
+  state.heading += turn * dt;
+  towStep(state.car, turn, state.speed, dt); // Mack's trailer swings round behind him
   const prevX = state.x;
   const prevZ = state.z;
   state.x += Math.sin(state.heading) * state.speed * dt;
@@ -559,27 +675,34 @@ function drive(dt, t) {
   const cz = THREE.MathUtils.clamp(state.z, BOUNDS.minZ, BOUNDS.maxZ);
   if (cx !== state.x || cz !== state.z) { state.x = cx; state.z = cz; state.speed *= 0.9; }
 
-  // Bump into things (gently)
+  // Bump into things (gently). Things have a bottom (y) and a height (h): a car can jump over low ones like
+  // rails, and things on another level (up on the highway, down in the tunnel) are not in the way at all.
+  // Only driving into something slows the car down; brushing past it, or past a car in the next lane, does not.
+  const hx = Math.sin(state.heading) * Math.sign(state.speed);
+  const hz = Math.cos(state.heading) * Math.sign(state.speed);
   for (const c of world.colliders) {
+    const bottom = c.y || 0;
+    if (state.y + 1.2 <= bottom || state.y >= bottom + (c.h ?? Infinity)) continue;
     const dx = state.x - c.x;
     const dz = state.z - c.z;
-    const min = c.r + 1.6;
+    const min = c.r + (c.car ? 1.1 : 1.6);
     const d2 = dx * dx + dz * dz;
     if (d2 < min * min) {
       const d = Math.sqrt(d2) || 0.001;
       state.x = c.x + (dx / d) * min;
       state.z = c.z + (dz / d) * min;
-      state.speed *= 0.92;
+      const into = -(hx * dx + hz * dz) / d; // 1: head on, 0: sliding along it
+      if (into > 0) state.speed *= Math.exp(-into * into * 12 * dt);
     }
   }
 
   // Ramps: drive up the arrows and fly off the top
-  let ground = rampHeight(state.x, state.z);
+  let ground = rampHeight(state.x, state.z, state.y);
   if (ground > state.y + 1) { // the tall end or the side of a ramp is a wall
     state.x = prevX;
     state.z = prevZ;
     state.speed *= -0.3;
-    ground = rampHeight(state.x, state.z);
+    ground = rampHeight(state.x, state.z, state.y);
   }
   const sx = Math.sin(state.heading) * 0.4;
   const sz = Math.cos(state.heading) * 0.4;
@@ -606,7 +729,7 @@ function drive(dt, t) {
   } else {
     state.climb = (ground - state.y) / Math.max(dt, 0.001);
     state.y = ground;
-    if (ground > 0) nose = -Math.atan((rampHeight(state.x + sx, state.z + sz) - rampHeight(state.x - sx, state.z - sz)) / 0.8);
+    if (ground !== 0) nose = -Math.atan((rampHeight(state.x + sx, state.z + sz, state.y) - rampHeight(state.x - sx, state.z - sz, state.y)) / 0.8);
   }
   state.pitch += (nose - state.pitch) * Math.min(1, dt * 10);
 
@@ -649,6 +772,7 @@ function drive(dt, t) {
     }
   }
   if (state.race === 'tour') raceStep(t);
+  if (state.race === TOKYO_GP) gateStep(t, prevX);
 
   // Which place are we in?
   // The place we are in: where places overlap, the one whose middle we are closest to (for its size)
@@ -664,9 +788,26 @@ function drive(dt, t) {
   }
   if (zone && zone !== state.zone) { state.zone = zone; if (!state.race) raceLabel(); }
 
-  // Chase camera
+  // Doors: the ramp of a team's trailer, or the yellow ring in the car park. A button offers the way in (the E key
+  // presses it), and driving right up the ramp or onto the ring goes straight in.
+  let door = null;
+  if (!state.race && !state.hold) {
+    const tr = trailerAt(state.x, state.z);
+    const ring = Math.hypot(state.x - LOT.pad.x, state.z - LOT.pad.z);
+    if (tr) door = { text: `🚪 Go inside ${tr.T.name}'s trailer`, go: () => enterRoom(tr.T), now: tr.onRamp && Math.cos(state.heading) < -0.3 && state.speed > 1 };
+    else if (ring < 10) door = { text: '🧩 Play Traffic Jam!', go: startJam, now: ring < 3.2 };
+  }
+  if (!door) state.left = false; // away from every door: the next one opens by itself again
+  if (door?.text !== state.door?.text) {
+    $('enter').textContent = door?.text || '';
+    $('enter').classList.toggle('hidden', !door);
+  }
+  state.door = door;
+  if (door?.now && !state.left && !state.air) { door.go(); return; }
+
+  // Chase camera (quicker in the tunnel, so it does not poke through the roof on the way in)
   cameraGoal();
-  camera.position.lerp(camTarget, 1 - Math.exp(-4 * dt));
+  camera.position.lerp(camTarget, 1 - Math.exp(-(inTunnel(state.x, state.z, state.y) ? 10 : 4) * dt));
   camera.lookAt(lookAt);
 }
 
@@ -676,6 +817,12 @@ $('stars').textContent = `⭐ 0 / ${world.stars.length}`;
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05);
   const t = clock.elapsedTime;
+  if (state.mode === 'room' || state.mode === 'jam') { // inside: the world waits outside
+    const inside = state.mode === 'room' ? room : jam;
+    inside.update(t, dt);
+    renderer.render(inside.scene, inside.camera);
+    return;
+  }
   if (state.mode === 'drive') world.update(t, dt, state.x, state.z);
   else world.update(t, dt);
   const events = npcs.update(t, dt, state.mode === 'drive' ? state : null);
@@ -732,4 +879,7 @@ if (auto) {
   }
   if (params.has('race')) startRace(); // &race=1 starts the big race straight away
   if (params.has('boost')) boost(); // &boost=1 fires the boosters straight away
+  const inside = TRAILERS.find((T) => T.id === params.get('room')); // &room=lightning goes straight inside that trailer
+  if (inside) enterRoom(inside);
+  if (params.has('jam')) startJam(); // &jam=1 starts the traffic jam puzzle
 }
